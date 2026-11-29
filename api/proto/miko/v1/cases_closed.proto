@@ -49,30 +49,35 @@ message MikoDecision {
   string trace_id = 3; // OpenTelemetry / W3C / Langfuse trace ID for backend microservice debugging
   string case_id = 4; // Optional case management ticket ID for the human analyst~ (gonna eat him - by Shiori)
 
+  string tenant_id = 5;
+  string payee_iban_hash = 6;
+  string payer_iban_hash = 7;
+
+
   // Information about the active AI
-  LLMInfo model_info = 5; // Provider information (e.g. "openai", "anthropic", etc), model name, prompt version, etc
+  LLMInfo model_info = 8; // Provider information (e.g. "openai", "anthropic", etc), model name, prompt version, etc
 
   // Info about the case
-  DecisionAction decision = 6; // The decision of the AI (e.g. STEP_UP, HOLD, etc)
-  repeated ScamTypology scam_typology = 7; // The typology of the scam (e.g. ROMANCE, BANK_IMPERSONATION, etc)
-  RiskPriority risk = 8; // The risk level of the case
+  DecisionAction decision = 9; // The decision of the AI (e.g. STEP_UP, HOLD, etc)
+  repeated ScamTypology scam_typology = 10; // The typology of the scam (e.g. ROMANCE, BANK_IMPERSONATION, etc)
+  RiskPriority risk = 11; // The risk level of the case
 
   // The AI explanation and its confidence
-  float confidence = 9; // The confidence of the current model
-  string explanation_message = 10; // The explanation text of the AI
+  float confidence = 12; // The confidence of the current model
+  string explanation_message = 13; // The explanation text of the AI
 
   // From where the AI retrieved the data
-  repeated string source_of_playbook = 11; // The playbooks from which the model retrieved data (e.g. PLAYBOOK_APP_INV_V3, etc)
-  repeated string extracted_evidence = 12; // The exact pieces of text that were relevant for the AI in this case
+  repeated string source_of_playbook = 14; // The playbooks from which the model retrieved data (e.g. PLAYBOOK_APP_INV_V3, etc)
+  repeated string extracted_evidence = 15; // The exact pieces of text that were relevant for the AI in this case
   
   // AI Recommendations
-  repeated string recommendations_for_analyst = 13; // What the AI recommends the analyst to check (e.g. "Conduct out-of-band voice call using registered phone number", etc)
+  repeated string recommendations_for_analyst = 16; // What the AI recommends the analyst to check (e.g. "Conduct out-of-band voice call using registered phone number", etc)
 
   // UTC timestamp when the evaluation was finalized
-  google.protobuf.Timestamp decided_at = 14;
+  google.protobuf.Timestamp decided_at = 17;
 
   // Total execution latency spent processing the RAG pipeline and model inference
-  google.protobuf.Duration processing_duration = 15;
+  google.protobuf.Duration processing_duration = 18;
 }
 
 message YaotoseDecision {
