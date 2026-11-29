@@ -19,7 +19,7 @@ import (
 func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 	var decision domain.Decision
 	ctx := context.Background()
-	log := slog.With(slog.String("op", "cases_closed_aprove"))
+	log := slog.With(slog.String("op", "cases_closed_approve"))
 	ctx = logger.SetLogger(ctx, log)
 
 	pipe := d.Redis.TxPipeline()
@@ -86,5 +86,4 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 		"case_id": decision.CaseID,
 		"status":  "APPROVED",
 	})
-	return
 }
