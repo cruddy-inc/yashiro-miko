@@ -1,3 +1,4 @@
+// Whole utility: Poll cases.opened from Kafka
 package consumer
 
 import (
@@ -138,9 +139,12 @@ func (c *Consumer) CasesClosedPoll() {
 			}
 
 			err = c.Queries.InsertCasesClosed(kafkaInsertCtx, db.InsertCasesClosedParams{
-				CaseID:  miko.CaseId,
-				Payload: kafkaPayloadByte,
-				Status:  "PENDING",
+				CaseID:        miko.CaseId,
+				TenantID:      miko.TenantId,
+				PayerIbanHash: miko.PayerIbanHash,
+				PayeeIbanHash: miko.PayeeIbanHash,
+				Payload:       kafkaPayloadByte,
+				Status:        "PENDING",
 			})
 			// If database really failed, we return
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -162,7 +166,6 @@ func (c *Consumer) CasesClosedPoll() {
 				errlog.Database(kafkaInsertCtx, nil, "cases_closed_record_update", err)
 				return
 			}
-
 		})
 	}
 }

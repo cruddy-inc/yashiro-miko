@@ -1,3 +1,4 @@
+// Whole utility: The fronted will poll this, to poll the datas and put cleanly to the frontend
 package httpa
 
 import (

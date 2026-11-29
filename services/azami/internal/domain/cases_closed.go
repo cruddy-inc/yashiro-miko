@@ -4,6 +4,9 @@ type GeneralSection struct {
 	CaseID        string `json:"case_id"`
 	AlertID       string `json:"alert_id"`
 	TransactionID string `json:"transaction_id"`
+	TenantId      string `json:"tenant_id"`
+	PayerIbanHash string `json:"payer_iban_hash"`
+	PayeeIbanHash string `json:"payee_iban_hash"`
 	FinalDecision string `json:"final_decision"`
 	Risk          string `json:"risk"`
 	DecidedAt     string `json:"decided_at"`
