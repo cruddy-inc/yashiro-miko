@@ -27,7 +27,6 @@ import (
 
 func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	var req domain.IncomingPayment
-	pipe := y.Redis.TxPipeline()
 
 	tracer := otel.Tracer("yaotose_http")
 	ctx := context.Background()
@@ -80,9 +79,9 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	// Fail-Fast
 	blacklistTimeout, cancelBlacklist := context.WithTimeout(blacklistCtx, 12*time.Millisecond)
 	defer cancelBlacklist()
-	_, err = pipe.Get(blacklistTimeout, "yaotose:payee:blacklist:"+currPayeeToken).Result()
+	_, err = y.Redis.Get(blacklistTimeout, "yaotose:payee:blacklist:"+currPayeeToken).Result()
 	if err != nil {
-		_, err = pipe.Get(blacklistTimeout, "yaotose:payee:blacklist:"+prevPayeeToken).Result()
+		_, err = y.Redis.Get(blacklistTimeout, "yaotose:payee:blacklist:"+prevPayeeToken).Result()
 	}
 	switch {
 	// payee is not blacklisted
@@ -174,7 +173,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	defer cancelRules()
 
 	// We get a slice of the values
-	data := pipe.LRange(rulesTimeout, key, 0, 19)
+	data := y.Redis.LRange(rulesTimeout, key, 0, 19)
 
 	var transactionsWithin24 int
 	var amountWithin24 int64
@@ -196,10 +195,12 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		if !found {
 			continue
 		}
+		// time
 		ti, err := strconv.ParseInt(t, 10, 64)
 		if err != nil {
 			continue
 		}
+		// amount
 		am, err := strconv.ParseInt(a, 10, 64)
 		if err != nil {
 			continue
