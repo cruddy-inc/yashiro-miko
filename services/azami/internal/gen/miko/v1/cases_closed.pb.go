@@ -275,24 +275,26 @@ type MikoDecision struct {
 	TransactionId string `protobuf:"bytes,2,opt,name=transaction_id,json=transactionId,proto3" json:"transaction_id,omitempty"` // The underlying core-banking payment or transfer reference being evaluated
 	TraceId       string `protobuf:"bytes,3,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`                   // OpenTelemetry / W3C / Langfuse trace ID for backend microservice debugging
 	CaseId        string `protobuf:"bytes,4,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`                      // Optional case management ticket ID for the human analyst~ (gonna eat him - by Shiori)
+	TenantId      string `protobuf:"bytes,5,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	PayeeIbanHash string `protobuf:"bytes,6,opt,name=payee_iban_hash,json=payeeIbanHash,proto3" json:"payee_iban_hash,omitempty"`
+	PayerIbanHash string `protobuf:"bytes,7,opt,name=payer_iban_hash,json=payerIbanHash,proto3" json:"payer_iban_hash,omitempty"`
 	// Information about the active AI
-	ModelInfo *LLMInfo `protobuf:"bytes,5,opt,name=model_info,json=modelInfo,proto3" json:"model_info,omitempty"` // Provider information (e.g. "openai", "anthropic", etc), model name, prompt version, etc
+	ModelInfo *LLMInfo `protobuf:"bytes,8,opt,name=model_info,json=modelInfo,proto3" json:"model_info,omitempty"` // Provider information (e.g. "openai", "anthropic", etc), model name, prompt version, etc
 	// Info about the case
-	Decision     DecisionAction `protobuf:"varint,6,opt,name=decision,proto3,enum=miko.v1.DecisionAction" json:"decision,omitempty"`                                  // The decision of the AI (e.g. STEP_UP, HOLD, etc)
-	ScamTypology []ScamTypology `protobuf:"varint,7,rep,packed,name=scam_typology,json=scamTypology,proto3,enum=miko.v1.ScamTypology" json:"scam_typology,omitempty"` // The typology of the scam (e.g. ROMANCE, BANK_IMPERSONATION, etc)
-	Risk         RiskPriority   `protobuf:"varint,8,opt,name=risk,proto3,enum=miko.v1.RiskPriority" json:"risk,omitempty"`                                            // The risk level of the case
+	Decision     DecisionAction `protobuf:"varint,9,opt,name=decision,proto3,enum=miko.v1.DecisionAction" json:"decision,omitempty"`                                   // The decision of the AI (e.g. STEP_UP, HOLD, etc)
+	ScamTypology []ScamTypology `protobuf:"varint,10,rep,packed,name=scam_typology,json=scamTypology,proto3,enum=miko.v1.ScamTypology" json:"scam_typology,omitempty"` // The typology of the scam (e.g. ROMANCE, BANK_IMPERSONATION, etc)
+	Risk         RiskPriority   `protobuf:"varint,11,opt,name=risk,proto3,enum=miko.v1.RiskPriority" json:"risk,omitempty"`                                            // The risk level of the case
 	// The AI explanation and its confidence
-	Confidence         float32 `protobuf:"fixed32,9,opt,name=confidence,proto3" json:"confidence,omitempty"`                                          // The confidence of the current model
-	ExplanationMessage string  `protobuf:"bytes,10,opt,name=explanation_message,json=explanationMessage,proto3" json:"explanation_message,omitempty"` // The explanation text of the AI
+	Confidence         float32 `protobuf:"fixed32,12,opt,name=confidence,proto3" json:"confidence,omitempty"`                                         // The confidence of the current model
+	ExplanationMessage string  `protobuf:"bytes,13,opt,name=explanation_message,json=explanationMessage,proto3" json:"explanation_message,omitempty"` // The explanation text of the AI
 	// From where the AI retrieved the data
-	SourceOfPlaybook  []string `protobuf:"bytes,11,rep,name=source_of_playbook,json=sourceOfPlaybook,proto3" json:"source_of_playbook,omitempty"`  // The playbooks from which the model retrieved data (e.g. PLAYBOOK_APP_INV_V3, etc)
-	ExtractedEvidence []string `protobuf:"bytes,12,rep,name=extracted_evidence,json=extractedEvidence,proto3" json:"extracted_evidence,omitempty"` // The exact pieces of text that were relevant for the AI in this case
-	// AI Recommendations
-	RecommendationsForAnalyst []string `protobuf:"bytes,13,rep,name=recommendations_for_analyst,json=recommendationsForAnalyst,proto3" json:"recommendations_for_analyst,omitempty"` // What the AI recommends the analyst to check (e.g. "Conduct out-of-band voice call using registered phone number", etc)
+	SourceOfPlaybook          []string `protobuf:"bytes,14,rep,name=source_of_playbook,json=sourceOfPlaybook,proto3" json:"source_of_playbook,omitempty"`                            // The playbooks from which the model retrieved data (e.g. PLAYBOOK_APP_INV_V3, etc)
+	ExtractedEvidence         []string `protobuf:"bytes,15,rep,name=extracted_evidence,json=extractedEvidence,proto3" json:"extracted_evidence,omitempty"`                           // The exact pieces of text that were relevant for the AI in this case
+	RecommendationsForAnalyst []string `protobuf:"bytes,16,rep,name=recommendations_for_analyst,json=recommendationsForAnalyst,proto3" json:"recommendations_for_analyst,omitempty"` // What the AI recommends the analyst to check (e.g. "Conduct out-of-band voice call using registered phone number", etc)
 	// UTC timestamp when the evaluation was finalized
-	DecidedAt *timestamppb.Timestamp `protobuf:"bytes,14,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
+	DecidedAt *timestamppb.Timestamp `protobuf:"bytes,17,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
 	// Total execution latency spent processing the RAG pipeline and model inference
-	ProcessingDuration *durationpb.Duration `protobuf:"bytes,15,opt,name=processing_duration,json=processingDuration,proto3" json:"processing_duration,omitempty"`
+	ProcessingDuration *durationpb.Duration `protobuf:"bytes,18,opt,name=processing_duration,json=processingDuration,proto3" json:"processing_duration,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -351,6 +353,27 @@ func (x *MikoDecision) GetTraceId() string {
 func (x *MikoDecision) GetCaseId() string {
 	if x != nil {
 		return x.CaseId
+	}
+	return ""
+}
+
+func (x *MikoDecision) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *MikoDecision) GetPayeeIbanHash() string {
+	if x != nil {
+		return x.PayeeIbanHash
+	}
+	return ""
+}
+
+func (x *MikoDecision) GetPayerIbanHash() string {
+	if x != nil {
+		return x.PayerIbanHash
 	}
 	return ""
 }
@@ -436,6 +459,7 @@ type YaotoseDecision struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Rules         []string               `protobuf:"bytes,1,rep,name=rules,proto3" json:"rules,omitempty"`
 	Decision      string                 `protobuf:"bytes,2,opt,name=decision,proto3" json:"decision,omitempty"`
+	Amount        int64                  `protobuf:"varint,4,opt,name=amount,proto3" json:"amount,omitempty"`
 	DecidedAt     *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -483,6 +507,13 @@ func (x *YaotoseDecision) GetDecision() string {
 		return x.Decision
 	}
 	return ""
+}
+
+func (x *YaotoseDecision) GetAmount() int64 {
+	if x != nil {
+		return x.Amount
+	}
+	return 0
 }
 
 func (x *YaotoseDecision) GetDecidedAt() *timestamppb.Timestamp {
@@ -553,31 +584,35 @@ const file_miko_v1_cases_closed_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12#\n" +
 	"\rmodel_version\x18\x03 \x01(\tR\fmodelVersion\x12%\n" +
-	"\x0eprompt_version\x18\x04 \x01(\tR\rpromptVersion\"\xc6\x05\n" +
+	"\x0eprompt_version\x18\x04 \x01(\tR\rpromptVersion\"\xb3\x06\n" +
 	"\fMikoDecision\x12\x19\n" +
 	"\balert_id\x18\x01 \x01(\tR\aalertId\x12%\n" +
 	"\x0etransaction_id\x18\x02 \x01(\tR\rtransactionId\x12\x19\n" +
 	"\btrace_id\x18\x03 \x01(\tR\atraceId\x12\x17\n" +
-	"\acase_id\x18\x04 \x01(\tR\x06caseId\x12/\n" +
+	"\acase_id\x18\x04 \x01(\tR\x06caseId\x12\x1b\n" +
+	"\ttenant_id\x18\x05 \x01(\tR\btenantId\x12&\n" +
+	"\x0fpayee_iban_hash\x18\x06 \x01(\tR\rpayeeIbanHash\x12&\n" +
+	"\x0fpayer_iban_hash\x18\a \x01(\tR\rpayerIbanHash\x12/\n" +
 	"\n" +
-	"model_info\x18\x05 \x01(\v2\x10.miko.v1.LLMInfoR\tmodelInfo\x123\n" +
-	"\bdecision\x18\x06 \x01(\x0e2\x17.miko.v1.DecisionActionR\bdecision\x12:\n" +
-	"\rscam_typology\x18\a \x03(\x0e2\x15.miko.v1.ScamTypologyR\fscamTypology\x12)\n" +
-	"\x04risk\x18\b \x01(\x0e2\x15.miko.v1.RiskPriorityR\x04risk\x12\x1e\n" +
+	"model_info\x18\b \x01(\v2\x10.miko.v1.LLMInfoR\tmodelInfo\x123\n" +
+	"\bdecision\x18\t \x01(\x0e2\x17.miko.v1.DecisionActionR\bdecision\x12:\n" +
+	"\rscam_typology\x18\n" +
+	" \x03(\x0e2\x15.miko.v1.ScamTypologyR\fscamTypology\x12)\n" +
+	"\x04risk\x18\v \x01(\x0e2\x15.miko.v1.RiskPriorityR\x04risk\x12\x1e\n" +
 	"\n" +
-	"confidence\x18\t \x01(\x02R\n" +
+	"confidence\x18\f \x01(\x02R\n" +
 	"confidence\x12/\n" +
-	"\x13explanation_message\x18\n" +
-	" \x01(\tR\x12explanationMessage\x12,\n" +
-	"\x12source_of_playbook\x18\v \x03(\tR\x10sourceOfPlaybook\x12-\n" +
-	"\x12extracted_evidence\x18\f \x03(\tR\x11extractedEvidence\x12>\n" +
-	"\x1brecommendations_for_analyst\x18\r \x03(\tR\x19recommendationsForAnalyst\x129\n" +
+	"\x13explanation_message\x18\r \x01(\tR\x12explanationMessage\x12,\n" +
+	"\x12source_of_playbook\x18\x0e \x03(\tR\x10sourceOfPlaybook\x12-\n" +
+	"\x12extracted_evidence\x18\x0f \x03(\tR\x11extractedEvidence\x12>\n" +
+	"\x1brecommendations_for_analyst\x18\x10 \x03(\tR\x19recommendationsForAnalyst\x129\n" +
 	"\n" +
-	"decided_at\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\x12J\n" +
-	"\x13processing_duration\x18\x0f \x01(\v2\x19.google.protobuf.DurationR\x12processingDuration\"~\n" +
+	"decided_at\x18\x11 \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\x12J\n" +
+	"\x13processing_duration\x18\x12 \x01(\v2\x19.google.protobuf.DurationR\x12processingDuration\"\x96\x01\n" +
 	"\x0fYaotoseDecision\x12\x14\n" +
 	"\x05rules\x18\x01 \x03(\tR\x05rules\x12\x1a\n" +
-	"\bdecision\x18\x02 \x01(\tR\bdecision\x129\n" +
+	"\bdecision\x18\x02 \x01(\tR\bdecision\x12\x16\n" +
+	"\x06amount\x18\x04 \x01(\x03R\x06amount\x129\n" +
 	"\n" +
 	"decided_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\"\x8e\x01\n" +
 	"\vCasesClosed\x12:\n" +
