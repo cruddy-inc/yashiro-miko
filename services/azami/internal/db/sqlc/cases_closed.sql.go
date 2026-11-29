@@ -20,6 +20,31 @@ func (q *Queries) FinalizeCasesClosed(ctx context.Context, caseID string) error 
 	return err
 }
 
+const getFinalizedCasesClosed = `-- name: GetFinalizedCasesClosed :one
+SELECT tenant_id, payer_iban_hash, payee_iban_hash, amount
+FROM azami.cases_closed
+WHERE case_id = $1
+`
+
+type GetFinalizedCasesClosedRow struct {
+	TenantID      string
+	PayerIbanHash string
+	PayeeIbanHash string
+	Amount        *int64
+}
+
+func (q *Queries) GetFinalizedCasesClosed(ctx context.Context, caseID string) (GetFinalizedCasesClosedRow, error) {
+	row := q.db.QueryRow(ctx, getFinalizedCasesClosed, caseID)
+	var i GetFinalizedCasesClosedRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.PayerIbanHash,
+		&i.PayeeIbanHash,
+		&i.Amount,
+	)
+	return i, err
+}
+
 const getUpdatedCasesClosed = `-- name: GetUpdatedCasesClosed :many
 SELECT 
     case_id, 
@@ -58,25 +83,41 @@ func (q *Queries) GetUpdatedCasesClosed(ctx context.Context) ([]GetUpdatedCasesC
 const insertCasesClosed = `-- name: InsertCasesClosed :exec
 INSERT INTO azami.cases_closed (
     case_id,
+    tenant_id,
+    payer_iban_hash,
+    payee_iban_hash,
     payload,
     status,
     created_at
 ) VALUES (
     $1::text,
-    $2::bytea,
+    $2::text,
     $3::text,
+    $4::text,
+    $5::bytea,
+    $6::text,
     CURRENT_TIMESTAMP
 ) ON CONFLICT (case_id) DO NOTHING
 `
 
 type InsertCasesClosedParams struct {
-	CaseID  string
-	Payload []byte
-	Status  string
+	CaseID        string
+	TenantID      string
+	PayerIbanHash string
+	PayeeIbanHash string
+	Payload       []byte
+	Status        string
 }
 
 func (q *Queries) InsertCasesClosed(ctx context.Context, arg InsertCasesClosedParams) error {
-	_, err := q.db.Exec(ctx, insertCasesClosed, arg.CaseID, arg.Payload, arg.Status)
+	_, err := q.db.Exec(ctx, insertCasesClosed,
+		arg.CaseID,
+		arg.TenantID,
+		arg.PayerIbanHash,
+		arg.PayeeIbanHash,
+		arg.Payload,
+		arg.Status,
+	)
 	return err
 }
 

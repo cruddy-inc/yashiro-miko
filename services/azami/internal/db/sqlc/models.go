@@ -9,16 +9,19 @@ import (
 )
 
 type AzamiCasesClosed struct {
-	CaseID    string
-	Payload   []byte
-	Status    string
-	CreatedAt pgtype.Timestamptz
+	CaseID        string
+	TenantID      string
+	PayerIbanHash string
+	PayeeIbanHash string
+	Amount        *int64
+	Payload       []byte
+	Status        string
+	CreatedAt     pgtype.Timestamptz
 }
 
 type YaotoseBlacklist struct {
 	TenantID      string
 	IbanHash      string
-	KeyID         string
 	Reason        []string
 	AiMessage     string
 	BlacklistedAt pgtype.Timestamptz
@@ -39,7 +42,6 @@ type YaotosePayerPayee struct {
 	TenantID         string
 	PayerHash        string
 	PayeeHash        string
-	KeyID            string
 	NPayments        int32
 	TotalAmount      int64
 	MinAmount        int64
