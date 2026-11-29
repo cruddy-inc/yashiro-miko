@@ -3,6 +3,7 @@ sql:
   - schema:
       - "../../../oumi/internal/db/schema.sql"
       - "../../../yaotose/internal/db/schema.sql"
+      - "../../../azami/internal/db/schema.sql"
     queries: "queries/"
     engine: "postgresql"
     gen:

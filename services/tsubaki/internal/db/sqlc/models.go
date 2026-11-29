@@ -10,6 +10,13 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AzamiCasesClosed struct {
+	CaseID    string
+	Payload   []byte
+	Status    string
+	CreatedAt pgtype.Timestamptz
+}
+
 type BankAccount struct {
 	AccountID                pgtype.UUID
 	CustomerID               pgtype.UUID
