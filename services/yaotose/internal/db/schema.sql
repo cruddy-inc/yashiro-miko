@@ -5,7 +5,6 @@ CREATE TABLE yaotose.blacklist (
     CONSTRAINT blacklist_tenant_id_check CHECK (length(trim(tenant_id)) BETWEEN 1 AND 64),
     iban_hash TEXT NOT NULL,
     CONSTRAINT blacklist_iban_hash_check CHECK (iban_hash ~ '^[0-9a-f]{64}$'),
-    reason TEXT[] NOT NULL,
     ai_message TEXT NOT NULL,
     CONSTRAINT blacklist_ai_message_check CHECK (length(trim(ai_message)) > 0),
     blacklisted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,

@@ -22,7 +22,6 @@ type AzamiCasesClosed struct {
 type YaotoseBlacklist struct {
 	TenantID      string
 	IbanHash      string
-	Reason        []string
 	AiMessage     string
 	BlacklistedAt pgtype.Timestamptz
 	ExpiresAt     pgtype.Timestamptz
