@@ -16,6 +16,7 @@ import (
 	"time"
 	"tsubaki/domain"
 	db "tsubaki/internal/db/sqlc"
+	casesclosed "tsubaki/internal/jobs/cases_closed"
 	"tsubaki/internal/jobs/currency"
 	"tsubaki/internal/jobs/kafka"
 	"tsubaki/internal/jobs/reroll"
@@ -215,6 +216,13 @@ func start() int {
 			},
 			&river.PeriodicJobOpts{RunOnStart: true},
 		),
+		river.NewPeriodicJob(
+			river.PeriodicInterval(6*time.Hour),
+			func() (river.JobArgs, *river.InsertOpts) {
+				return casesclosed.CasesClosedArgs{}, nil
+			},
+			&river.PeriodicJobOpts{RunOnStart: true},
+		),
 	}
 
 	workers := river.NewWorkers()
@@ -231,10 +239,14 @@ func start() int {
 		HttpClient: &httpClient,
 		Rates:      &domain.CurrencyStore{},
 	}
+	casesClosedWorker := &casesclosed.CasesClosedWorker{
+		Queries: queries,
+	}
 
 	river.AddWorker(workers, keyRerollWorker)
 	river.AddWorker(workers, casesOpenedOutboxWorker)
 	river.AddWorker(workers, currencyWorker)
+	river.AddWorker(workers, casesClosedWorker)
 
 	riverRunCtx, riverRunSpan := tracer.Start(riverCtx, "tsubaki.main.river.run")
 	defer riverRunSpan.End()
