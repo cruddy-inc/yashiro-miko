@@ -7,7 +7,7 @@ CREATE TABLE azami.cases_closed (
     payer_iban_hash TEXT NOT NULL,
     payee_iban_hash TEXT NOT NULL,
     amount BIGINT,
-    payload BYTEA NOT NULL,
+    payload JSONB NOT NULL,
     status TEXT NOT NULL DEFAULT 'OPEN',
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

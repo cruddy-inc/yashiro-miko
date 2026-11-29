@@ -21,12 +21,13 @@ func (q *Queries) FinalizeCasesClosed(ctx context.Context, caseID string) error 
 }
 
 const getFinalizedCasesClosed = `-- name: GetFinalizedCasesClosed :one
-SELECT tenant_id, payer_iban_hash, payee_iban_hash, amount
+SELECT payload, tenant_id, payer_iban_hash, payee_iban_hash, amount
 FROM azami.cases_closed
 WHERE case_id = $1
 `
 
 type GetFinalizedCasesClosedRow struct {
+	Payload       []byte
 	TenantID      string
 	PayerIbanHash string
 	PayeeIbanHash string
@@ -37,6 +38,7 @@ func (q *Queries) GetFinalizedCasesClosed(ctx context.Context, caseID string) (G
 	row := q.db.QueryRow(ctx, getFinalizedCasesClosed, caseID)
 	var i GetFinalizedCasesClosedRow
 	err := row.Scan(
+		&i.Payload,
 		&i.TenantID,
 		&i.PayerIbanHash,
 		&i.PayeeIbanHash,
@@ -94,7 +96,7 @@ INSERT INTO azami.cases_closed (
     $2::text,
     $3::text,
     $4::text,
-    $5::bytea,
+    $5::jsonb,
     $6::text,
     CURRENT_TIMESTAMP
 ) ON CONFLICT (case_id) DO NOTHING
