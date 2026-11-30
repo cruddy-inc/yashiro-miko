@@ -15,3 +15,4 @@ class Settings(BaseSettings):
     # API KEY
     OPENAI_API_KEY: SecretStr | None = None
     OPENROUTER_API_KEY: SecretStr | None = None
+    GOOGLE_AI_API_KEY: SecretStr | None = None
