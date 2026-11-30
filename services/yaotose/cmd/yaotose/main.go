@@ -32,43 +32,43 @@ func main() {
 func start() int {
 	ctx := context.Background()
 	l := logger.NewLogger("yaotose")
-	log := l.With(slog.String("op", "yaotose"))
+	log := l.With(slog.String("op", "yaotose.main"))
 	ctx = logger.SetLogger(ctx, log)
 
-	tracer := otel.Tracer("yaotose_main")
+	tracer := otel.Tracer("yaotose/cmd/yaotose")
 
-	rootCtx, rootSpan := tracer.Start(ctx, "yaotose.main.start")
+	rootCtx, rootSpan := tracer.Start(ctx, "main.start")
 	defer rootSpan.End()
 
-	ssmCtx, ssmSpan := tracer.Start(rootCtx, "yaotose.main.ssm.client.create")
-	defer ssmSpan.End()
+	awsCtx, awsSpan := tracer.Start(rootCtx, "aws.config.load")
+	defer awsSpan.End()
 
-	c, err := ssmconf.LoadDefaultConfig(ssmCtx)
+	c, err := ssmconf.LoadDefaultConfig(awsCtx)
 	if err != nil {
-		err = failure.Wrap("yaotose.main.ssm.conf.create", err)
-		errlog.Internal(ssmCtx, nil, "ssm_config_create", failure.InternalGeneralError, err)
+		err = failure.Wrap("yaotose.aws.config.load", err)
+		errlog.Internal(awsCtx, nil, "config_load", failure.InternalGeneralError, err)
 		return 1
 	}
 
 	ssmClient := ssm.NewFromConfig(c)
 
-	envCtx, envSpan := tracer.Start(rootCtx, "yaotose.main.environmental.variable.fetch")
+	envCtx, envSpan := tracer.Start(rootCtx, "environment.variable.fetch")
 	defer envSpan.End()
 
 	environment := os.Getenv("ENVIRONMENT")
 	if environment == "" {
 		err := failure.EmptyValue("ENVIRONMENT")
-		err = failure.Wrap("yaotose.main.environmental.variable.environment.fetch", err)
+		err = failure.Wrap("yaotose.config.environment.variable.fetch", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "ENVIRONMENT", failure.InternalEmptyValueError, err)
+		errlog.Internal(envCtx, nil, "environment_variable_fetch", failure.InternalEmptyValueError, err)
 		return 1
 	}
 
 	currentOperation, err := parameter.NewOperation(parameter.Yaotose, parameter.Env(environment))
 	if err != nil {
-		err = failure.Wrap("yaotose.main.parameter.operation.create", err)
+		err = failure.Wrap("yaotose.parameter.operation.create", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "parameter_operation_create", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "operation_create", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -77,9 +77,9 @@ func start() int {
 		Decryption: true,
 	})
 	if err != nil {
-		err = failure.Wrap("yaotose.main.environmental.variable.database.url.fetch", err)
+		err = failure.Wrap("yaotose.parameter.database.url.fetch", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "DATABASE_URL", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "database_url_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -88,9 +88,9 @@ func start() int {
 		Decryption: false,
 	})
 	if err != nil {
-		err = failure.Wrap("yaotose.main.environmental.variable.redis.address.fetch", err)
+		err = failure.Wrap("yaotose.parameter.redis.address.fetch", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "REDIS_ADDR", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "redis_address_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -99,9 +99,9 @@ func start() int {
 		Decryption: true,
 	})
 	if err != nil {
-		err = failure.Wrap("yaotose.main.environmental.variable.redis.password.fetch", err)
+		err = failure.Wrap("yaotose.parameter.redis.password.fetch", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "REDIS_PASSWORD", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "redis_password_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -110,40 +110,40 @@ func start() int {
 		Decryption: false,
 	})
 	if err != nil {
-		err = failure.Wrap("yaotose.main.environmental.variable.kafka.address.fetch", err)
+		err = failure.Wrap("yaotose.parameter.kafka.address.fetch", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "KAFKA_ADDR", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "kafka_address_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
 
-	poolCtx, poolSpan := tracer.Start(rootCtx, "yaotose.main.pool.connection.create")
+	poolCtx, poolSpan := tracer.Start(rootCtx, "pool.connection.create")
 	defer poolSpan.End()
 	conf, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
-		err = failure.Wrap("yaotose.main.pool.connection.parse.url", err)
+		err = failure.Wrap("yaotose.database.pool.config.parse", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.Internal(poolCtx, nil, "database_url_parse", failure.InternalEmptyValueError, err)
+		errlog.Database(poolCtx, nil, "pool_config_parse", err)
 		return 1
 	}
 
 	pool, err := pgxpool.NewWithConfig(poolCtx, conf)
 	if err != nil {
-		err = failure.Wrap("yaotose.main.pool.connection.create.from.config", err)
+		err = failure.Wrap("yaotose.database.pool.connection.create", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.Internal(poolCtx, nil, "database_pool_create", failure.InternalGeneralError, err)
+		errlog.Database(poolCtx, nil, "pool_connection_create", err)
 		return 1
 	}
 	defer pool.Close()
 
 	queries := db.New(pool)
 
-	decisionCtx, decisionSpan := tracer.Start(rootCtx, "yaotose.main.decision.part.create")
+	decisionCtx, decisionSpan := tracer.Start(rootCtx, "cel.engine.create")
 	defer decisionSpan.End()
 	goCelEng, err := rules.NewEngine()
 	if err != nil {
-		err = failure.Wrap("yaotose.main.cel.engine.create", err)
+		err = failure.Wrap("yaotose.cel.engine.create", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.General(decisionCtx, nil, "go-cel_engine_create", failure.InternalGeneralError, err)
+		errlog.General(decisionCtx, nil, "engine_create", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -168,9 +168,9 @@ func start() int {
 		kgo.SeedBrokers(kafkaAddr),
 	)
 	if err != nil {
-		err = failure.Wrap("yaotose.main.kafka.client.create", err)
+		err = failure.Wrap("yaotose.kafka.client.create", err)
 		fmt.Fprintf(os.Stderr, "yaotose.main: %v\n", err)
-		errlog.General(decisionCtx, nil, "kafka_client_create", failure.InternalGeneralError, err)
+		errlog.Kafka(decisionCtx, nil, "client_create", err)
 		return 1
 	}
 

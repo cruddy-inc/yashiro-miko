@@ -28,19 +28,19 @@ import (
 func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	var req domain.IncomingPayment
 
-	tracer := otel.Tracer("yaotose_http")
+	tracer := otel.Tracer("yaotose/internal/httpy")
 	ctx := context.Background()
 
 	log := slog.With(slog.String("op", "yaotose_incoming_request"))
 	ctx = logger.SetLogger(ctx, log)
 
-	rootCtx, rootSpan := tracer.Start(ctx, "yaotose.http.incoming.transaction.start")
+	rootCtx, rootSpan := tracer.Start(ctx, "transaction.incoming.start")
 	defer rootSpan.End()
 
 	tx, err := y.Pool.Begin(rootCtx)
 	if err != nil {
-		err = failure.Wrap("yaotose.http.pool.transaction.begin", err)
-		errlog.General(rootCtx, w, "pool_transaction_begin", failure.InternalGeneralError, err)
+		err = failure.Wrap("yaotose.database.transaction.begin", err)
+		errlog.Database(rootCtx, w, "transaction_begin", err)
 		return
 	}
 
@@ -49,17 +49,17 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 
 	err = sonic.ConfigDefault.NewDecoder(r.Body).Decode(&req)
 	if err != nil {
-		err = failure.Wrap("yaotose.json.incoming.request.decode", err)
+		err = failure.Wrap("yaotose.json.request.decode", err)
 		errlog.Json(rootCtx, w, "request_decode", err)
 		return
 	}
 
-	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "yaotose.http.transaction.data.normalize")
+	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "transaction.data.normalize")
 	defer normalizeSpan.End()
 	payeeNormalized, err := normalize.NormalizeIBAN(req.PayeeIban)
 	if err != nil {
 		err = failure.Wrap("yaotose.http.payee.iban.normalize", err)
-		errlog.General(normalizeCtx, w, "payee_iban_normalize", failure.InvalidError, err)
+		errlog.Resource(normalizeCtx, w, "payee_iban_normalize", failure.InvalidError, err)
 		return
 	}
 
@@ -67,14 +67,14 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	if secretKey == nil {
 		err := failure.InternalGeneral("secret_key_load", "empty secret key structure")
 		err = failure.Wrap("yaotose.http.secret.key.load.check", err)
-		errlog.Internal(normalizeCtx, w, "secret_key_load", failure.InternalEmptyValueError, err)
+		errlog.Internal(normalizeCtx, w, "secret_key_load_check", failure.InternalEmptyValueError, err)
 		return
 	}
 
 	currPayeeToken := crypto.HMAC([]byte(secretKey.CurrentSecretKey), payeeNormalized)
 	prevPayeeToken := crypto.HMAC([]byte(secretKey.PreviousSecretKey), payeeNormalized)
 
-	blacklistCtx, blacklistSpan := tracer.Start(rootCtx, "yaotose.http.payee.blacklist.check")
+	blacklistCtx, blacklistSpan := tracer.Start(rootCtx, "payee.blacklist.check")
 	defer blacklistSpan.End()
 	// Fail-Fast
 	blacklistTimeout, cancelBlacklist := context.WithTimeout(blacklistCtx, 12*time.Millisecond)
@@ -90,7 +90,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	// payee is blacklisted
 	case err == nil:
 		err := failure.Forbidden("transaction", "payee is blacklisted")
-		err = failure.Wrap("yaotose.redis.payee.blacklist.check", err)
+		err = failure.Wrap("yaotose.transaction.payee.blacklist.check", err)
 		errlog.Resource(blacklistCtx, w, "payee_blacklist_check", failure.ForbiddenError, err)
 		return
 	// Redis might be down, fallback to postgres
@@ -109,7 +109,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		}
 		if exists {
 			err := failure.Forbidden("transaction", "payee is blacklisted")
-			err = failure.Wrap("yaotose.redis.payee.blacklist.check", err)
+			err = failure.Wrap("yaotose.transaction.payee.blacklist.check", err)
 			errlog.Resource(blacklistCtx, w, "payee_blacklist_check", failure.ForbiddenError, err)
 			return
 		}
@@ -119,14 +119,14 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	payerNormalized, err := normalize.NormalizeIBAN(req.PayerIban)
 	if err != nil {
 		err = failure.Wrap("yaotose.http.payer.iban.normalize", err)
-		errlog.General(normalizeCtx, w, "payer_iban_normalize", failure.InvalidError, err)
+		errlog.Resource(normalizeCtx, w, "payer_iban_normalize", failure.InvalidError, err)
 		return
 	}
 
 	if len(payerNormalized) < 15 || len(payeeNormalized) < 15 {
 		err := failure.Invalid("iban_length", "invalid iban length")
-		err = failure.Wrap("yaotose.http.payeer.payee.iban.length.check", err)
-		errlog.Resource(normalizeCtx, w, "iban_length_check", failure.InvalidError, err)
+		err = failure.Wrap("yaotose.http.payee.iban.length.check", err)
+		errlog.Resource(normalizeCtx, w, "payee_iban_length_check", failure.InvalidError, err)
 		return
 	}
 
@@ -160,14 +160,14 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 
 	amountEuro, err := c.AmountToEurCent(normalizeCtx, amountCent, normalize.Upper(req.Currency))
 	if err != nil {
-		err = failure.Wrap("yaotose.http.amount.convert.euro", err)
-		errlog.Resource(normalizeCtx, w, "amount_convert_to_euro", failure.MalformedError, err)
+		err = failure.Wrap("yaotose.currency.amount.euro.convert", err)
+		errlog.Resource(normalizeCtx, w, "amount_euro_convert", failure.MalformedError, err)
 		return
 	}
 
 	key := fmt.Sprintf("yaotose:%s:%s:%s:last20", string(req.TenantID), payerToken, currPayeeToken)
 
-	historyCtx, historySpan := tracer.Start(rootCtx, "yaotose.http.transaction.history.fetch")
+	historyCtx, historySpan := tracer.Start(rootCtx, "transaction.history.fetch")
 	defer historySpan.End()
 	rulesTimeout, cancelRules := context.WithTimeout(historyCtx, 10*time.Millisecond)
 	defer cancelRules()
@@ -183,8 +183,8 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	items, err := data.Result()
 	if err != nil {
 		err = failure.InternalGeneral("redis_data_parse", "failed to parse redis data")
-		err = failure.Wrap("yaotose.redis.transaction.history24.fetch", err)
-		errlog.Redis(historyCtx, w, "redis_data_parse", err)
+		err = failure.Wrap("yaotose.redis.transaction.history.fetch", err)
+		errlog.Redis(historyCtx, w, "transaction_history_fetch", err)
 		return
 	}
 
@@ -233,7 +233,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		lastTransaction = &info.LastTransaction
 	}
 
-	evalCtx, evalSpan := tracer.Start(rootCtx, "yaotose.http.cel.decision.evaluate")
+	evalCtx, evalSpan := tracer.Start(rootCtx, "decision.evaluate")
 	defer evalSpan.End()
 	verdict, err := y.Engine.Evaluate(map[string]any{
 		"remote_access_detected": req.RemoteAccessDetected,
@@ -253,8 +253,8 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		"sum_24h":                amountWithin24,
 	})
 	if err != nil {
-		err = failure.Wrap("yaotose.cel.when.condition.evaluate", err)
-		errlog.General(evalCtx, w, "cel_rules_evaluate", failure.InternalGeneralError, err)
+		err = failure.Wrap("yaotose.cel.rules.evaluate", err)
+		errlog.General(evalCtx, w, "rules_evaluate", failure.InternalGeneralError, err)
 		return
 	}
 
@@ -267,18 +267,18 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	encryptCtx, encryptSpan := tracer.Start(rootCtx, "yaotose.http.iban.aes.gcm.encrypt")
+	encryptCtx, encryptSpan := tracer.Start(rootCtx, "iban.encrypt")
 	defer encryptSpan.End()
 	sT, err := crypto.EncryptVaultIban([]byte(secretKey.CurrentSecretKey), normalize.PadTo32(payerNormalized))
 	if err != nil {
-		err = failure.Wrap("yaotose.http.payer.iban.aes.gcm.encrypt", err)
-		errlog.General(encryptCtx, w, "payer_iban_aes_gcm_encrypt", failure.MalformedError, err)
+		err = failure.Wrap("yaotose.crypto.payer.iban.encrypt", err)
+		errlog.Resource(encryptCtx, w, "payer_iban_encrypt", failure.MalformedError, err)
 		return
 	}
 	rT, err := crypto.EncryptVaultIban([]byte(secretKey.CurrentSecretKey), normalize.PadTo32(payeeNormalized))
 	if err != nil {
-		err = failure.Wrap("yaotose.http.payee.iban.aes.gcm.encrypt", err)
-		errlog.General(encryptCtx, w, "payee_iban_aes_gcm_encrypt", failure.MalformedError, err)
+		err = failure.Wrap("yaotose.crypto.payee.iban.encrypt", err)
+		errlog.Resource(encryptCtx, w, "payee_iban_encrypt", failure.MalformedError, err)
 		return
 	}
 
@@ -329,13 +329,13 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		KafkaCase:               caseByte,
 	}
 
-	outboxCtx, outboxSpan := tracer.Start(rootCtx, "yaotose.http.cases.opened.publish")
+	outboxCtx, outboxSpan := tracer.Start(rootCtx, "cases.opened.publish")
 	defer outboxSpan.End()
 
 	payload, err := proto.Marshal(&value)
 	if err != nil {
-		err = failure.Wrap("yaotose.proto.yaotosev1.envelope.marshal", err)
-		errlog.General(outboxCtx, nil, "yaotosev1_envelope_proto_marshal", failure.InternalGeneralError, err)
+		err = failure.Wrap("yaotose.protobuf.envelope.marshal", err)
+		errlog.Protobuf(outboxCtx, nil, "envelope_marshal", err)
 		return
 	}
 
@@ -353,7 +353,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 	if rows == 0 {
 		err = failure.Wrap("yaotose.database.cases.opened.rate.limit.check", failure.RateLimit())
-		errlog.Resource(outboxCtx, nil, "cases_opened_insert", failure.RateLimitError, err)
+		errlog.Resource(outboxCtx, nil, "cases_opened_rate_limit_check", failure.RateLimitError, err)
 		return
 	}
 
@@ -370,7 +370,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 
 	if err := y.Kafka.ProduceSync(kafkaTimeout, record).FirstErr(); err != nil {
 		err = failure.Wrap("yaotose.kafka.cases.opened.produce.sync", err)
-		errlog.General(outboxCtx, nil, "kafka_produce_sync", failure.InternalGeneralError, err)
+		errlog.Kafka(outboxCtx, nil, "cases_opened_produce_sync", err)
 		return
 	} else {
 		_ = queries.InsertCasesOpenedPublished(outboxCtx, caseId)
