@@ -15,15 +15,15 @@ import (
 )
 
 func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextRequest) (*mikov1.FraudEnrichmentContextResponse, error) {
-	tracer := otel.Tracer("risk_context")
+	tracer := otel.Tracer("tsubaki/internal/grpc")
 
 	log := slog.With(slog.String("op", "risk_context"))
 	ctx = logger.SetLogger(ctx, log)
 
-	rootCtx, rootSpan := tracer.Start(ctx, "tsubaki.risk.context.start")
+	rootCtx, rootSpan := tracer.Start(ctx, "risk.context.start")
 	defer rootSpan.End()
 
-	verifyCtx, verifySpan := tracer.Start(rootCtx, "tsubaki.risk.context.verify")
+	verifyCtx, verifySpan := tracer.Start(rootCtx, "risk.context.verify")
 	defer verifySpan.End()
 	if req.PayeeHashedIban == "" || req.PayerHashedIban == "" {
 		err := failure.EmptyValue("iban_hash")
@@ -32,7 +32,7 @@ func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 		return nil, err
 	}
 
-	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "tsubaki.risk.context.iban.hash.normalize")
+	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "risk.context.iban.hash.normalize")
 	defer normalizeSpan.End()
 	payeeCipherBytes, err := base64.StdEncoding.DecodeString(req.PayeeHashedIban)
 	if err != nil {
@@ -61,7 +61,7 @@ func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 		return nil, err
 	}
 
-	databaseCtx, databaseSpan := tracer.Start(rootCtx, "tsubaki.risk.context.database.fetch")
+	databaseCtx, databaseSpan := tracer.Start(rootCtx, "risk.context.database.fetch")
 	defer databaseSpan.End()
 	payeeProfile, err := t.Queries.GetPayeeProfile(databaseCtx, payeeRawIban)
 	if err != nil {

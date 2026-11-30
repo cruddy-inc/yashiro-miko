@@ -19,12 +19,12 @@ func (c *CasesClosedWorker) Work(ctx context.Context, job *river.Job[CasesClosed
 	log := slog.With(slog.String("op", "cases_closed_worker"))
 	ctx = logger.SetLogger(ctx, log)
 
-	tracer := otel.Tracer("cases_closed_worker")
+	tracer := otel.Tracer("tsubaki/internal/jobs/cases_closed")
 
-	rootCtx, rootSpan := tracer.Start(ctx, "tsubaki.cases.closed.worker.start")
+	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.worker.start")
 	defer rootSpan.End()
 
-	fetchCtx, fetchSpan := tracer.Start(rootCtx, "tsubaki.cases.closed.worker.expired.cases.fetch")
+	fetchCtx, fetchSpan := tracer.Start(rootCtx, "cases.closed.expired.fetch")
 	defer fetchSpan.End()
 
 	_ = c.Queries.DeleteExpiredCasesClosed(fetchCtx)

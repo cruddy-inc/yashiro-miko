@@ -42,11 +42,11 @@ func main() {
 func start() int {
 	ctx := context.Background()
 	l := logger.NewLogger("tsubaki")
-	log := l.With(slog.String("op", "tsubaki"))
+	log := l.With(slog.String("op", "tsubaki.main"))
 	ctx = logger.SetLogger(ctx, log)
 
-	tracer := otel.Tracer("tsubaki_main")
-	rootCtx, rootSpan := tracer.Start(ctx, "tsubaki.main.start")
+	tracer := otel.Tracer("tsubaki/cmd/tsubaki")
+	rootCtx, rootSpan := tracer.Start(ctx, "main.start")
 	defer rootSpan.End()
 
 	httpClient := http.Client{
@@ -63,35 +63,35 @@ func start() int {
 		},
 	}
 
-	ssmCtx, ssmSpan := tracer.Start(rootCtx, "tsubaki.main.ssm.client.create")
-	defer ssmSpan.End()
+	awsCtx, awsSpan := tracer.Start(rootCtx, "aws.config.load")
+	defer awsSpan.End()
 
-	c, err := ssmconf.LoadDefaultConfig(ssmCtx)
+	c, err := ssmconf.LoadDefaultConfig(awsCtx)
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.ssm.conf.create", err)
-		errlog.Internal(ssmCtx, nil, "ssm_config_create", failure.InternalGeneralError, err)
+		err = failure.Wrap("tsubaki.aws.config.load", err)
+		errlog.Internal(awsCtx, nil, "config_load", failure.InternalGeneralError, err)
 		return 1
 	}
 
 	ssmClient := ssm.NewFromConfig(c)
 
-	envCtx, envSpan := tracer.Start(rootCtx, "tsubaki.main.environmental.variable.fetch")
+	envCtx, envSpan := tracer.Start(rootCtx, "environment.variable.fetch")
 	defer envSpan.End()
 
 	environment := os.Getenv("ENVIRONMENT")
 	if environment == "" {
 		err := failure.EmptyValue("ENVIRONMENT")
-		err = failure.Wrap("tsubaki.main.environmental.variable.environment.fetch", err)
+		err = failure.Wrap("tsubaki.config.environment.variable.fetch", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "ENVIRONMENT", failure.InternalEmptyValueError, err)
+		errlog.Internal(envCtx, nil, "environment_variable_fetch", failure.InternalEmptyValueError, err)
 		return 1
 	}
 
 	currentOperation, err := parameter.NewOperation(parameter.Tsubaki, parameter.Env(environment))
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.parameter.operation.create", err)
+		err = failure.Wrap("tsubaki.parameter.operation.create", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "parameter_operation_create", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "operation_create", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -100,9 +100,9 @@ func start() int {
 		Decryption: true,
 	})
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.environmental.variable.database.url.fetch", err)
+		err = failure.Wrap("tsubaki.parameter.database.url.fetch", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "DATABASE_URL", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "database_url_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -111,9 +111,9 @@ func start() int {
 		Decryption: false,
 	})
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.environmental.variable.kafka.addr.fetch", err)
+		err = failure.Wrap("tsubaki.parameter.kafka.address.fetch", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "KAFKA_ADDR", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "kafka_address_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -122,9 +122,9 @@ func start() int {
 		Decryption: false,
 	})
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.environmental.variable.grpc.addr.fetch", err)
+		err = failure.Wrap("tsubaki.parameter.grpc.address.fetch", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "GRPC_ADDR", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "grpc_address_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -133,64 +133,64 @@ func start() int {
 		Decryption: true,
 	})
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.environmental.variable.secret.key.fetch", err)
+		err = failure.Wrap("tsubaki.parameter.secret.key.fetch", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "SECRET_KEY", failure.InternalGeneralError, err)
+		errlog.Internal(envCtx, nil, "secret_key_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
 
-	poolCtx, poolSpan := tracer.Start(rootCtx, "tsubaki.main.pool.connection.create")
+	poolCtx, poolSpan := tracer.Start(rootCtx, "pool.connection.create")
 	defer poolSpan.End()
 
 	conf, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.pool.connection.parse.url", err)
+		err = failure.Wrap("tsubaki.database.pool.config.parse", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(poolCtx, nil, "database_url_parse", failure.InternalEmptyValueError, err)
+		errlog.Database(poolCtx, nil, "pool_config_parse", err)
 		return 1
 	}
 
 	pool, err := pgxpool.NewWithConfig(poolCtx, conf)
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.pool.connection.create.from.config", err)
+		err = failure.Wrap("tsubaki.database.pool.connection.create", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(poolCtx, nil, "database_pool_create", failure.InternalGeneralError, err)
+		errlog.Database(poolCtx, nil, "pool_connection_create", err)
 		return 1
 	}
 	defer pool.Close()
 
 	queries := db.New(pool)
 
-	kafkaCtx, kafkaSpan := tracer.Start(rootCtx, "tsubaki.main.kafka.client.create")
+	kafkaCtx, kafkaSpan := tracer.Start(rootCtx, "kafka.client.create")
 	defer kafkaSpan.End()
 	kafkaClient, err := kgo.NewClient(
 		kgo.SeedBrokers(kafkaAddr),
 	)
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.kafka.client.create", err)
+		err = failure.Wrap("tsubaki.kafka.client.create", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.General(kafkaCtx, nil, "kafka_client_create", failure.InternalGeneralError, err)
+		errlog.Kafka(kafkaCtx, nil, "client_create", err)
 		return 1
 	}
 
-	riverCtx, riverSpan := tracer.Start(rootCtx, "tsubaki.main.river.setup")
+	riverCtx, riverSpan := tracer.Start(rootCtx, "river.setup.start")
 	defer riverSpan.End()
 
-	riverSetupCtx, riverSetupSpan := tracer.Start(riverCtx, "tsubaki.main.river.setup.create")
+	riverSetupCtx, riverSetupSpan := tracer.Start(riverCtx, "river.migrator.create")
 	defer riverSetupSpan.End()
 	migrator, err := rivermigrate.New(riverpgxv5.New(pool), nil)
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.river.migrator.create", err)
+		err = failure.Wrap("tsubaki.river.migrator.create", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(riverSetupCtx, nil, "river_migrator_create", failure.InternalGeneralError, err)
+		errlog.Internal(riverSetupCtx, nil, "migrator_create", failure.InternalGeneralError, err)
 		return 1
 	}
 
 	_, err = migrator.Migrate(context.Background(), rivermigrate.DirectionUp, nil)
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.river.migrator.migrate", err)
+		err = failure.Wrap("tsubaki.river.migrator.migrate", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(riverSetupCtx, nil, "river_migration_failed", failure.InternalGeneralError, err)
+		errlog.Internal(riverSetupCtx, nil, "migrator_migrate", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -248,7 +248,7 @@ func start() int {
 	river.AddWorker(workers, currencyWorker)
 	river.AddWorker(workers, casesClosedWorker)
 
-	riverRunCtx, riverRunSpan := tracer.Start(riverCtx, "tsubaki.main.river.run")
+	riverRunCtx, riverRunSpan := tracer.Start(riverCtx, "river.client.start")
 	defer riverRunSpan.End()
 	riverClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Workers: workers,
@@ -260,9 +260,9 @@ func start() int {
 		PeriodicJobs: periodicJobs,
 	})
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.river.client.create", err)
+		err = failure.Wrap("tsubaki.river.client.create", err)
 		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(riverRunCtx, nil, "river_client_create", failure.InternalGeneralError, err)
+		errlog.Internal(riverRunCtx, nil, "client_create", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -271,20 +271,20 @@ func start() int {
 
 	err = riverClient.Start(ctx)
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.river.client.start", err)
+		err = failure.Wrap("tsubaki.river.client.start", err)
 		fmt.Fprintf(os.Stderr, "main: %v\n", err)
-		errlog.Internal(riverRunCtx, nil, "river_client_start", failure.InternalGeneralError, err)
+		errlog.Internal(riverRunCtx, nil, "client_start", failure.InternalGeneralError, err)
 		return 1
 	}
 	slog.Info("River started")
 
 	// FIND REFERENCE AT: https://grpc.io/docs/languages/go/basics/#starting-the-server
-	connCtx, connSpan := tracer.Start(rootCtx, "tsubaki.main.grpc.connection.start")
+	connCtx, connSpan := tracer.Start(rootCtx, "grpc.connection.listen")
 	defer connSpan.End()
 	lis, err := net.Listen("tcp", gRPCAddr)
 	if err != nil {
-		err = failure.Wrap("tsubaki.main.listen.port.create", err)
-		errlog.Internal(connCtx, nil, "connection_listen", failure.InternalGeneralError, err)
+		err = failure.Wrap("tsubaki.grpc.listener.create", err)
+		errlog.General(connCtx, nil, "listener_create", failure.InternalGeneralError, err)
 		return 1
 	}
 
@@ -294,7 +294,7 @@ func start() int {
 
 	go func() {
 		if err := grpcServer.Serve(lis); err != nil {
-			errlog.Internal(rootCtx, nil, "grpc_serve", failure.InternalGeneralError, err)
+			errlog.General(rootCtx, nil, "server_serve", failure.InternalGeneralError, err)
 		}
 	}()
 
@@ -304,9 +304,9 @@ func start() int {
 	defer func() {
 		err := riverClient.Stop(ctx)
 		if err != nil {
-			err = failure.Wrap("main.river.client.stop", err)
+			err = failure.Wrap("tsubaki.river.client.stop", err)
 			fmt.Fprintf(os.Stderr, "main: %v\n", err)
-			errlog.Internal(riverRunCtx, nil, "river_client_stop", failure.InternalGeneralError, err)
+			errlog.Internal(riverRunCtx, nil, "client_stop", failure.InternalGeneralError, err)
 		}
 	}()
 

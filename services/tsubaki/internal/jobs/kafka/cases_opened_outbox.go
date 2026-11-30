@@ -24,21 +24,21 @@ func (c *CasesOpenedOutboxWorker) Work(ctx context.Context, job *river.Job[Cases
 	log := slog.With(slog.String("op", "cases_opened_outbox"))
 	ctx = logger.SetLogger(ctx, log)
 
-	tracer := otel.Tracer("cases_opened_outbox")
-	rootCtx, rootSpan := tracer.Start(ctx, "tsubaki.cases.opened.outbox.start")
+	tracer := otel.Tracer("tsubaki/internal/jobs/kafka")
+	rootCtx, rootSpan := tracer.Start(ctx, "cases.opened.outbox.start")
 	defer rootSpan.End()
 
-	fetchKafkaCtx, fetchKafkaSpan := tracer.Start(rootCtx, "tsubaki.cases.opened.outbox.kafka.fetch")
+	fetchKafkaCtx, fetchKafkaSpan := tracer.Start(rootCtx, "cases.opened.failed.fetch")
 	defer fetchKafkaSpan.End()
 
 	fail, err := c.Queries.GetFailedCasesOpened(fetchKafkaCtx)
 	if err != nil {
-		err = failure.Wrap("tsubaki.cases.opened.outbox.failed.cases.opened.fetch", err)
-		errlog.Database(fetchKafkaCtx, nil, "failed_cases_opened_fetch", err)
+		err = failure.Wrap("tsubaki.database.cases.opened.failed.fetch", err)
+		errlog.Database(fetchKafkaCtx, nil, "cases_opened_failed_fetch", err)
 		return err
 	}
 
-	insertKafkaCtx, insertKafkaSpan := tracer.Start(rootCtx, "tsubaki.cases.opened.outbox.kafka.insert")
+	insertKafkaCtx, insertKafkaSpan := tracer.Start(rootCtx, "cases.opened.kafka.produce")
 	defer insertKafkaSpan.End()
 	for i := 0; i < len(fail); i++ {
 		b := fail[i]
