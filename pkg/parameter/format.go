@@ -15,6 +15,7 @@ const (
 type Operation string
 
 const (
+	Main    Operation = "main"
 	Yaotose Operation = "yaotose"
 	Tsubaki Operation = "tsubaki"
 	Azami   Operation = "azami"
