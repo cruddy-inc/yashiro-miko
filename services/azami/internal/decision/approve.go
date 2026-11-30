@@ -24,11 +24,11 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 
 	pipe := d.Redis.TxPipeline()
 
-	tracer := otel.Tracer("cases_closed_approve")
-	rootCtx, rootSpan := tracer.Start(ctx, "azami.cases.closed.approve.start")
+	tracer := otel.Tracer("azami/internal/decision")
+	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.approve.start")
 	defer rootSpan.End()
 
-	requestCtx, requestSpan := tracer.Start(rootCtx, "azami.cases.closed.approve.request")
+	requestCtx, requestSpan := tracer.Start(rootCtx, "cases.closed.request.decode")
 	defer requestSpan.End()
 
 	if err := sonic.ConfigDefault.NewDecoder(req.Body).Decode(&decision); err != nil {
@@ -37,13 +37,13 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	databaseCtx, databaseSpan := tracer.Start(rootCtx, "azami.cases.closed.approve.database.insert")
+	databaseCtx, databaseSpan := tracer.Start(rootCtx, "cases.closed.finalized.fetch")
 	defer databaseSpan.End()
 
 	item, err := d.Queries.GetFinalizedCasesClosed(databaseCtx, decision.CaseID)
 	if err != nil {
-		err = failure.Wrap("azami.database.finalized.cases.closed.fetch", err)
-		errlog.Database(databaseCtx, w, "finalize_cases_closed_fetch", err)
+		err = failure.Wrap("azami.database.cases.closed.finalized.fetch", err)
+		errlog.Database(databaseCtx, w, "cases_closed_finalized_fetch", err)
 		return
 	}
 
@@ -52,19 +52,19 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 		amount = *item.Amount
 	}
 
-	redisCtx, redisSpan := tracer.Start(rootCtx, "azami.cases.closed.approve.redis.insert")
+	redisCtx, redisSpan := tracer.Start(rootCtx, "cases.closed.finalized.lpipeline")
 	defer redisSpan.End()
 
 	key := fmt.Sprintf("yaotose:%s:%s:%s:last20", item.TenantID, item.PayerIbanHash, item.PayeeIbanHash)
 
-	pipe.LPush(redisCtx, key, fmt.Sprintf("%d:%s", time.Now().Unix(), amount))
+	pipe.LPush(redisCtx, key, fmt.Sprintf("%d:%d", time.Now().Unix(), amount))
 	pipe.LTrim(redisCtx, key, 0, 19)
 	pipe.Expire(redisCtx, key, 24*time.Hour)
 
 	_, err = pipe.Exec(redisCtx)
 	if err != nil {
-		err = failure.Wrap("azami.redis.finalized.cases.closed.lpipeline", err)
-		errlog.Redis(redisCtx, nil, "finalized_cases_closed_lpipeline", err)
+		err = failure.Wrap("azami.redis.cases.closed.finalized.lpipeline", err)
+		errlog.Redis(redisCtx, nil, "cases_closed_finalized_lpipeline", err)
 		return
 	}
 
@@ -75,8 +75,8 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 		Amount:    amount,
 	})
 	if err != nil {
-		err = failure.Wrap("azami.database.finalized.cases.closed.payer.payee.insert", err)
-		errlog.Database(databaseCtx, w, "finalized_cases_closed_payer_payee_insert", err)
+		err = failure.Wrap("azami.database.cases.closed.finalized.payer.payee.insert", err)
+		errlog.Database(databaseCtx, w, "cases_closed_finalized_payer_payee_insert", err)
 		return
 	}
 

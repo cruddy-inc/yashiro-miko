@@ -14,23 +14,22 @@ import (
 	"go.opentelemetry.io/otel"
 )
 
-func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) (*http.Response, error) {
-	tracer := otel.Tracer("cases_closed_handler")
+func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) {
+	tracer := otel.Tracer("azami/internal/httpa")
 	ctx := context.Background()
 	log := slog.With(slog.String("op", "cases_closed_handler"))
 	ctx = logger.SetLogger(ctx, log)
 
-	rootCtx, rootSpan := tracer.Start(ctx, "azami.cases.closed.handler.start")
+	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.handler.start")
 	defer rootSpan.End()
 
-	fetchCtx, fetchSpan := tracer.Start(rootCtx, "azami.cases.closed.handler.cases.fetch")
+	fetchCtx, fetchSpan := tracer.Start(rootCtx, "cases.closed.pending.fetch")
 	defer fetchSpan.End()
 
 	records, err := a.Queries.GetUpdatedCasesClosed(fetchCtx)
 	if err != nil {
-		err = failure.Wrap("azami.database.pending.cases.close.fetch", err)
-		errlog.Database(fetchCtx, nil, "pending_cases_closed_fetch", err)
-		return nil, err
+		err = failure.Wrap("azami.database.cases.closed.pending.fetch", err)
+		errlog.Database(fetchCtx, nil, "cases_closed_pending_fetch", err)
 	}
 
 	for i := 0; i <= len(records); i++ {
@@ -46,6 +45,4 @@ func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) (*h
 
 		_ = a.Queries.FinalizeCasesClosed(ctx, r.CaseID)
 	}
-
-	return nil, nil
 }

@@ -22,11 +22,11 @@ func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
 	log := slog.With(slog.String("op", "cases_closed_refuse"))
 	ctx = logger.SetLogger(ctx, log)
 
-	tracer := otel.Tracer("cases_closed_refuse")
-	rootCtx, rootSpan := tracer.Start(ctx, "azami.cases.closed.refuse.start")
+	tracer := otel.Tracer("azami/internal/decision")
+	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.refuse.start")
 	defer rootSpan.End()
 
-	requestCtx, requestSpan := tracer.Start(rootCtx, "azami.cases.closed.refuse.request")
+	requestCtx, requestSpan := tracer.Start(rootCtx, "cases.closed.request.decode")
 	defer requestSpan.End()
 
 	if err := sonic.ConfigDefault.NewDecoder(req.Body).Decode(&decision); err != nil {
@@ -35,13 +35,13 @@ func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	databaseCtx, databaseSpan := tracer.Start(rootCtx, "azami.cases.closed.refuse.database.insert")
+	databaseCtx, databaseSpan := tracer.Start(rootCtx, "cases.closed.finalized.fetch")
 	defer databaseSpan.End()
 
 	item, err := d.Queries.GetFinalizedCasesClosed(databaseCtx, decision.CaseID)
 	if err != nil {
-		err = failure.Wrap("azami.database.finalized.cases.closed.fetch", err)
-		errlog.Database(databaseCtx, w, "finalize_cases_closed_fetch", err)
+		err = failure.Wrap("azami.database.cases.closed.finalized.fetch", err)
+		errlog.Database(databaseCtx, w, "cases_closed_finalized_fetch", err)
 		return
 	}
 
@@ -65,18 +65,18 @@ func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
 		AiMessage: *aiMessage,
 	})
 	if err != nil {
-		err = failure.Wrap("azami.database.finalized.cases.closed.blacklist.insert", err)
-		errlog.Database(databaseCtx, w, "finalized_cases_closed_database_blacklist_insert", err)
+		err = failure.Wrap("azami.database.cases.closed.finalized.blacklist.insert", err)
+		errlog.Database(databaseCtx, w, "cases_closed_finalized_blacklist_insert", err)
 		return
 	}
 
-	redisCtx, redisSpan := tracer.Start(rootCtx, "azami.cases.closed.refuse.redis.insert")
+	redisCtx, redisSpan := tracer.Start(rootCtx, "cases.closed.finalized.blacklist.insert")
 	defer redisSpan.End()
 
 	_, err = d.Redis.Set(redisCtx, "yaotose:payee:blacklist:"+item.PayeeIbanHash, 1, 24*time.Hour).Result()
 	if err != nil {
-		err = failure.Wrap("azami.redis.finalized.cases.closed.blacklist.insert", err)
-		errlog.Database(redisCtx, w, "finalized_cases_closed_redis_blacklist_insert", err)
+		err = failure.Wrap("azami.redis.cases.closed.finalized.blacklist.insert", err)
+		errlog.Redis(redisCtx, w, "cases_closed_finalized_blacklist_insert", err)
 		return
 	}
 
