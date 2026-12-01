@@ -3,6 +3,7 @@ package grpc
 import (
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"log/slog"
 	"pkg/errlog"
 	"pkg/failure"
@@ -48,13 +49,20 @@ func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 		return nil, err
 	}
 
-	payeeRawIban, err := crypto.Decrypt(t.SecretKey, payeeCipherBytes)
+	secretKey, err := hex.DecodeString(t.SecretKey)
+	if err != nil {
+		err = failure.Wrap("tsubaki.grpc.secret.key.decode", err)
+		errlog.Internal(normalizeCtx, nil, "secret_key_decode", failure.InternalGeneralError, err)
+		return nil, err
+	}
+
+	payeeRawIban, err := crypto.Decrypt(string(secretKey), payeeCipherBytes)
 	if err != nil {
 		err = failure.Wrap("tsubaki.grpc.payee.iban.hash.decrypt", err)
 		errlog.Resource(normalizeCtx, nil, "payee_iban_hash_decrypt", failure.MalformedError, err)
 		return nil, err
 	}
-	payerRawIban, err := crypto.Decrypt(t.SecretKey, payerCipherBytes)
+	payerRawIban, err := crypto.Decrypt(string(secretKey), payerCipherBytes)
 	if err != nil {
 		err = failure.Wrap("tsubaki.grpc.payer.iban.hash.decrypt", err)
 		errlog.Resource(normalizeCtx, nil, "payer_iban_hash_decrypt", failure.MalformedError, err)
