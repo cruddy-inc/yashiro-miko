@@ -6,14 +6,14 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"tsubaki/domain"
+	"yaotose/internal/domain"
 )
 
 type Amount struct {
-	Currency *domain.CurrencyStore
+	Currency domain.CurrencyLoader
 }
 
-func AmountNew(currency *domain.CurrencyStore) *Amount {
+func AmountNew(currency domain.CurrencyLoader) *Amount {
 	return &Amount{
 		Currency: currency,
 	}

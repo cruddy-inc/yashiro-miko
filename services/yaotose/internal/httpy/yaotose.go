@@ -1,8 +1,8 @@
 package httpy
 
 import (
-	"tsubaki/domain"
 	db "yaotose/internal/db/sqlc"
+	"yaotose/internal/domain"
 	"yaotose/internal/rules"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,16 +11,16 @@ import (
 )
 
 type Yaotose struct {
-	SecretKey *domain.RerollStore
+	SecretKey domain.SecretKeyLoader
 	Redis     *redis.Client
 	Queries   *db.Queries
 	Pool      *pgxpool.Pool
 	Engine    *rules.Engine
 	Kafka     *kgo.Client
-	Currency  *domain.CurrencyStore
+	Currency  domain.CurrencyLoader
 }
 
-func New(secretKey *domain.RerollStore, redis *redis.Client, queries *db.Queries, pool *pgxpool.Pool, engine *rules.Engine, kafka *kgo.Client, currency *domain.CurrencyStore) *Yaotose {
+func New(secretKey domain.SecretKeyLoader, redis *redis.Client, queries *db.Queries, pool *pgxpool.Pool, engine *rules.Engine, kafka *kgo.Client, currency domain.CurrencyLoader) *Yaotose {
 
 	return &Yaotose{
 		SecretKey: secretKey,
