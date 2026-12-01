@@ -2,6 +2,7 @@ package httpy
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -267,15 +268,21 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	currKey, err := hex.DecodeString(secretKey.CurrentSecretKey)
+	if err != nil {
+		err = failure.Wrap("yaotose.crypto.secret.key.decode", err)
+		errlog.Internal(rootCtx, w, "secret_key_decode", failure.InternalGeneralError, err)
+		return
+	}
 	encryptCtx, encryptSpan := tracer.Start(rootCtx, "iban.encrypt")
 	defer encryptSpan.End()
-	sT, err := crypto.EncryptVaultIban([]byte(secretKey.CurrentSecretKey), normalize.PadTo32(payerNormalized))
+	sT, err := crypto.EncryptVaultIban(currKey, normalize.PadTo32(payerNormalized))
 	if err != nil {
 		err = failure.Wrap("yaotose.crypto.payer.iban.encrypt", err)
 		errlog.Resource(encryptCtx, w, "payer_iban_encrypt", failure.MalformedError, err)
 		return
 	}
-	rT, err := crypto.EncryptVaultIban([]byte(secretKey.CurrentSecretKey), normalize.PadTo32(payeeNormalized))
+	rT, err := crypto.EncryptVaultIban(currKey, normalize.PadTo32(payeeNormalized))
 	if err != nil {
 		err = failure.Wrap("yaotose.crypto.payee.iban.encrypt", err)
 		errlog.Resource(encryptCtx, w, "payee_iban_encrypt", failure.MalformedError, err)

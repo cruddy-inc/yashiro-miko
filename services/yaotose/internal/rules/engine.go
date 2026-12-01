@@ -32,7 +32,10 @@ func NewEngine() (*Engine, error) {
 
 	fc, err := os.ReadFile("rules.yaml")
 	if err != nil {
-		return nil, err
+		fc, err = os.ReadFile("../rules/rules.yaml")
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	var con Rules
