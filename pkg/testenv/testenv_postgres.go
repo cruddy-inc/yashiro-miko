@@ -24,6 +24,15 @@ func RunPostgres(ctx context.Context) (*postgres.PostgresContainer, error) {
 
 	dir := filepath.Dir(thisFile)
 
+	oMigrationPath := filepath.Join(dir, "..", "..", "services", "oumi", "internal", "db", "migrations", "*.sql")
+	oMigrationFiles, err := filepath.Glob(oMigrationPath)
+	if err != nil {
+		return nil, err
+	}
+	if len(oMigrationFiles) <= 0 {
+		return nil, fmt.Errorf("testenv: missing migration files at %s", oMigrationPath)
+	}
+
 	yMigrationPath := filepath.Join(dir, "..", "..", "services", "yaotose", "internal", "db", "migrations", "*.sql")
 	yMigrationFiles, err := filepath.Glob(yMigrationPath)
 	if err != nil {
@@ -42,7 +51,7 @@ func RunPostgres(ctx context.Context) (*postgres.PostgresContainer, error) {
 		return nil, fmt.Errorf("testenv: missing migration files at %s", aMigrationPath)
 	}
 
-	migrationFiles := slices.Concat(yMigrationFiles, aMigrationFiles)
+	migrationFiles := slices.Concat(yMigrationFiles, aMigrationFiles, oMigrationFiles)
 
 	return postgres.Run(ctx,
 		"postgres:18-alpine",
