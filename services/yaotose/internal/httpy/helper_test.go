@@ -18,15 +18,15 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
-type Server struct {
+type Service struct {
 	router http.Handler
 	Redis  *redis.Client
 	Kafka  *kgo.Client
 	Pool   *pgxpool.Pool
 }
 
-func NewServer(router http.Handler, redis *redis.Client, kafka *kgo.Client, pool *pgxpool.Pool) *Server {
-	return &Server{
+func NewService(router http.Handler, redis *redis.Client, kafka *kgo.Client, pool *pgxpool.Pool) *Service {
+	return &Service{
 		router: router,
 		Redis:  redis,
 		Kafka:  kafka,
@@ -34,14 +34,14 @@ func NewServer(router http.Handler, redis *redis.Client, kafka *kgo.Client, pool
 	}
 }
 
-func (s *Server) NormalizeToIban(payerIban string, payeeIban string) (payerNormalized string, payeeNormalized string) {
+func (s *Service) NormalizeToIban(payerIban string, payeeIban string) (payerNormalized string, payeeNormalized string) {
 	payerNormalized, _ = normalize.NormalizeIBAN(payerIban)
 	payeeNormalized, _ = normalize.NormalizeIBAN(payeeIban)
 
 	return payerNormalized, payeeNormalized
 }
 
-func (s *Server) do(t *testing.T, method string, endpoint string, body any) *httptest.ResponseRecorder {
+func (s *Service) do(t *testing.T, method string, endpoint string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var rd io.Reader
 	if body != nil {
@@ -64,7 +64,7 @@ func (s *Server) do(t *testing.T, method string, endpoint string, body any) *htt
 }
 
 // Provided payeeToken MUST be 64 character long
-func (s *Server) insertPayerPayee(t *testing.T, payerNormIban string, payeeNormIban string, maxAmountEurMinor int64, postgres int, redis int) {
+func (s *Service) insertPayerPayee(t *testing.T, payerNormIban string, payeeNormIban string, maxAmountEurMinor int64, postgres int, redis int) {
 	t.Helper()
 
 	ctx := context.Background()
@@ -149,7 +149,7 @@ func (s *Server) insertPayerPayee(t *testing.T, payerNormIban string, payeeNormI
 }
 
 // Provided payeeToken MUST be 64 character long
-func (s *Server) insertBlacklist(t *testing.T, payeeNormIban string, redis bool) {
+func (s *Service) insertBlacklist(t *testing.T, payeeNormIban string, redis bool) {
 	t.Helper()
 
 	secretKey := "7c8f2b4a1e9d3c5b8f0a2d4e6f1b3c5a7e9d1b3c5a7e9d1b3c5a7e9d1b3c5a7e"

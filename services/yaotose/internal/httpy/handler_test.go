@@ -19,7 +19,7 @@ type reroll struct{}
 func (reroll) Load() *tsdomain.Reroll {
 	return &tsdomain.Reroll{
 		CurrentSecretKey:  "7c8f2b4a1e9d3c5b8f0a2d4e6f1b3c5a7e9d1b3c5a7e9d1b3c5a7e9d1b3c5a7e",
-		PreviousSecretKey: "",
+		PreviousSecretKey: "6d2f9b4c1a8e7f305d2c9b6a4e1f8d703c5a2e9b7d4f1c806a3e5b2d9c7f4108",
 		Version:           "k3",
 		UpdatedAt:         time.Now(),
 		ExpiresAt:         time.Now().Add(720 * time.Hour).Unix(),
@@ -84,7 +84,7 @@ func (currency) Load() *tsdomain.Currency {
 	}
 }
 
-func h(t *testing.T) *Server {
+func h(t *testing.T) *Service {
 	t.Helper()
 	pool, rdb, kfk := testenv.NewEnv(t)
 
@@ -102,7 +102,7 @@ func h(t *testing.T) *Server {
 		})
 	})
 
-	return NewServer(r, rdb, kfk, pool)
+	return NewService(r, rdb, kfk, pool)
 }
 
 func TestIncomingTransaction(t *testing.T) {

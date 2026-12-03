@@ -73,7 +73,19 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	currPayeeToken := crypto.HMAC([]byte(secretKey.CurrentSecretKey), payeeNormalized)
+	if currPayeeToken == "" {
+		err := failure.InternalGeneral("secret_key_hmac", "failed to generate HMAC for payee IBAN")
+		err = failure.Wrap("yaotose.http.payee.iban.hmac", err)
+		errlog.Internal(normalizeCtx, w, "payee_iban_hmac", failure.InternalEmptyValueError, err)
+		return
+	}
 	prevPayeeToken := crypto.HMAC([]byte(secretKey.PreviousSecretKey), payeeNormalized)
+	if prevPayeeToken == "" {
+		err := failure.InternalGeneral("secret_key_hmac", "failed to generate HMAC for previous payee IBAN")
+		err = failure.Wrap("yaotose.http.payee.iban.hmac.previous", err)
+		errlog.Internal(normalizeCtx, w, "payee_iban_hmac_previous", failure.InternalEmptyValueError, err)
+		return
+	}
 
 	blacklistCtx, blacklistSpan := tracer.Start(rootCtx, "payee.blacklist.check")
 	defer blacklistSpan.End()
@@ -154,8 +166,20 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	payerToken := crypto.HMAC([]byte(secretKey.CurrentSecretKey), payerNormalized)
+	if payerToken == "" {
+		err := failure.InternalGeneral("secret_key_hmac", "failed to generate HMAC for payer IBAN")
+		err = failure.Wrap("yaotose.http.payer.iban.hmac", err)
+		errlog.Internal(normalizeCtx, w, "payer_iban_hmac", failure.InternalEmptyValueError, err)
+		return
+	}
 
 	amountCent := normalize.AmountToCent(req.Amount)
+	if amountCent == "" {
+		err := failure.Invalid("amount", "invalid character")
+		err = failure.Wrap("yaotose.currency.amount.to.cent.convert", err)
+		errlog.Resource(normalizeCtx, w, "amount_to_cent_convert", failure.InvalidError, err)
+		return
+	}
 
 	c := normalize.AmountNew(y.Currency)
 
