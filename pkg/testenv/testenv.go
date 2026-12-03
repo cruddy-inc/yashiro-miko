@@ -35,7 +35,7 @@ func (w *WithService) Main(m *testing.M) {
 
 var (
 	pgc         *postgres.PostgresContainer
-	redisUrl    string
+	redisUrl    *string
 	kafkaBroker []string
 	databaseUrl string
 )
@@ -100,11 +100,12 @@ func (w *WithService) TestEnv(m *testing.M) int {
 			_ = testcontainers.TerminateContainer(redc)
 		}()
 
-		redisUrl, err = redc.ConnectionString(ctx)
+		redUrl, err := redc.ConnectionString(ctx)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "failed to fetch redis URL: %v", err)
 			return 1
 		}
+		redisUrl = &redUrl
 	}
 
 	if w.WithKafka {
@@ -130,46 +131,55 @@ func (w *WithService) TestEnv(m *testing.M) int {
 func NewEnv(t *testing.T) (*pgxpool.Pool, *redis.Client, *kgo.Client) {
 	t.Helper()
 
-	if pgc == nil {
-		t.Fatal("testenv: call testenv.Main(m) from TestMain first")
-	}
-
 	ctx := context.Background()
-	if err := pgc.Restore(ctx); err != nil {
-		t.Fatalf("testenv: failed to restore database snapshot: %v", err)
-	}
 
-	pool, err := pgxpool.New(ctx, databaseUrl)
-	if err != nil {
-		t.Fatalf("testenv: failed to create test pool: %v", err)
-	}
-	t.Cleanup(pool.Close)
-
-	redOpt, err := redis.ParseURL(redisUrl)
-	if err != nil {
-		t.Fatalf("testenv: failed to parse redis URL: %v", err)
-	}
-
-	rdb := redis.NewClient(redOpt)
-	t.Cleanup(func() {
-		err := rdb.Close()
-		if err != nil {
-			t.Fatalf("testenv: faled to close redis client: %v", err)
+	var pool *pgxpool.Pool
+	if pgc != nil {
+		var err error
+		if err = pgc.Restore(ctx); err != nil {
+			t.Fatalf("testenv: failed to restore database snapshot: %v", err)
 		}
-	})
 
-	if err := rdb.FlushAll(ctx).Err(); err != nil {
-		t.Fatalf("testenv: failed to flush redis: %v", err)
+		pool, err = pgxpool.New(ctx, databaseUrl)
+		if err != nil {
+			t.Fatalf("testenv: failed to create test pool: %v", err)
+		}
+
+		t.Cleanup(pool.Close)
 	}
 
-	kfk, err := kgo.NewClient(kgo.SeedBrokers(kafkaBroker...))
-	if err != nil {
-		t.Fatalf("testenv: failed to create kafka client: %v", err)
-	}
-	t.Cleanup(kfk.Close)
+	var rdb *redis.Client
+	if redisUrl != nil {
+		redOpt, err := redis.ParseURL(*redisUrl)
+		if err != nil {
+			t.Fatalf("testenv: failed to parse redis URL: %v", err)
+		}
 
-	if err := kfk.Flush(ctx); err != nil {
-		t.Fatalf("testenv: failed to flush kafka: %v", err)
+		rdb = redis.NewClient(redOpt)
+		t.Cleanup(func() {
+			err := rdb.Close()
+			if err != nil {
+				t.Fatalf("testenv: faled to close redis client: %v", err)
+			}
+		})
+
+		if err := rdb.FlushAll(ctx).Err(); err != nil {
+			t.Fatalf("testenv: failed to flush redis: %v", err)
+		}
+	}
+
+	var kfk *kgo.Client
+	if len(kafkaBroker) > 0 {
+		var err error
+		kfk, err = kgo.NewClient(kgo.SeedBrokers(kafkaBroker...))
+		if err != nil {
+			t.Fatalf("testenv: failed to create kafka client: %v", err)
+		}
+		t.Cleanup(kfk.Close)
+
+		if err := kfk.Flush(ctx); err != nil {
+			t.Fatalf("testenv: failed to flush kafka: %v", err)
+		}
 	}
 
 	return pool, rdb, kfk

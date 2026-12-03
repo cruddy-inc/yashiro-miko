@@ -6,5 +6,5 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	testenv.NewService(true, false, true, true).Main(m)
+	testenv.NewService(true, false, false, false).Main(m)
 }
