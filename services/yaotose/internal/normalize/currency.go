@@ -39,6 +39,8 @@ func AmountToCent(amount string) string {
 			c.WriteByte(b)
 		} else if b == '.' {
 			dot = true
+		} else {
+			return ""
 		}
 	}
 
@@ -55,7 +57,7 @@ func AmountToCent(amount string) string {
 func (a *Amount) AmountToEurCent(ctx context.Context, amountCent string, normalizedCurrency string) (int64, error) {
 	cents, err := strconv.ParseInt(amountCent, 10, 64)
 	if err != nil {
-		return 0, fmt.Errorf("invalid amount cents %q: %w", amountCent, err)
+		return 0.0, fmt.Errorf("invalid amount cents %q: %w", amountCent, err)
 	}
 
 	if normalizedCurrency == "EUR" {
@@ -64,7 +66,7 @@ func (a *Amount) AmountToEurCent(ctx context.Context, amountCent string, normali
 
 	curr := a.Currency.Load()
 	if curr == nil {
-		return 0, fmt.Errorf("currency rates not initialized")
+		return 0.0, fmt.Errorf("currency rates not initialized")
 	}
 
 	rate := curr.Rate[normalizedCurrency]
