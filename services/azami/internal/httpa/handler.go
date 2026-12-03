@@ -32,7 +32,12 @@ func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) {
 		errlog.Database(fetchCtx, nil, "cases_closed_pending_fetch", err)
 	}
 
-	for i := 0; i <= len(records); i++ {
+	if len(records) == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
+	for i := 0; i < len(records); i++ {
 		r := records[i]
 
 		w.Header().Set("Content-Type", "application/json")
