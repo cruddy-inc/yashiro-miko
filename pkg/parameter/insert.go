@@ -16,7 +16,7 @@ type ParamInsert struct {
 	Overwrite bool
 }
 
-func PutParameter(ssmClient *ssm.Client, ctx context.Context, params []ParamInsert) error {
+func (CurrentOperation) PutParameter(ssmClient *ssm.Client, ctx context.Context, params []ParamInsert) error {
 	for i := 0; i < len(params); i++ {
 		p := params[i]
 		s := types.ParameterTypeString

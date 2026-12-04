@@ -72,7 +72,7 @@ func start() int {
 		return 1
 	}
 
-	databaseURL, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	databaseURL, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("DATABASE_URL"),
 		Decryption: true,
 	})
@@ -83,7 +83,7 @@ func start() int {
 		return 1
 	}
 
-	redisAddr, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	redisAddr, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("REDIS_ADDR"),
 		Decryption: false,
 	})
@@ -94,7 +94,7 @@ func start() int {
 		return 1
 	}
 
-	redisPass, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	redisPass, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("REDIS_PASSWORD"),
 		Decryption: true,
 	})
@@ -105,7 +105,7 @@ func start() int {
 		return 1
 	}
 
-	kafkaAddr, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	kafkaAddr, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("KAFKA_ADDR"),
 		Decryption: false,
 	})

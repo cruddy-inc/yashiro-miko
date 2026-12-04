@@ -13,7 +13,7 @@ type ParamFetch struct {
 	Decryption bool
 }
 
-func FetchParameter(ssmClient *ssm.Client, ctx context.Context, p ParamFetch) (string, error) {
+func (CurrentOperation) FetchParameter(ssmClient *ssm.Client, ctx context.Context, p ParamFetch) (string, error) {
 	s, err := ssmClient.GetParameter(ctx, &ssm.GetParameterInput{
 		Name:           aws.String(p.Name),
 		WithDecryption: aws.Bool(p.Decryption),

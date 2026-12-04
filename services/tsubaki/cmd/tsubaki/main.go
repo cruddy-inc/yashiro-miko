@@ -95,7 +95,7 @@ func start() int {
 		return 1
 	}
 
-	databaseURL, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	databaseURL, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("DATABASE_URL"),
 		Decryption: true,
 	})
@@ -106,7 +106,7 @@ func start() int {
 		return 1
 	}
 
-	kafkaAddr, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	kafkaAddr, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("KAFKA_ADDR"),
 		Decryption: false,
 	})
@@ -117,7 +117,7 @@ func start() int {
 		return 1
 	}
 
-	gRPCAddr, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	gRPCAddr, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("GRPC_ADDR"),
 		Decryption: false,
 	})
@@ -128,7 +128,7 @@ func start() int {
 		return 1
 	}
 
-	secretKey, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	secretKey, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("SECRET_KEY"),
 		Decryption: true,
 	})

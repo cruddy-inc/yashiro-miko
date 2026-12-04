@@ -56,15 +56,15 @@ func start() int {
 		env = parameter.Env(environ)
 	}
 
-	p, err := parameter.NewOperation(parameter.Main, env)
+	currentOperation, err := parameter.NewOperation(parameter.Main, env)
 	if err != nil {
 		err = failure.Wrap("azami.parameter.current.operation.create", err)
 		errlog.Resource(envCtx, nil, "current_operation_create", failure.InvalidError, err)
 		return 1
 	}
 
-	databaseUrl, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
-		Name:       p.FormatParameter("DATABASE_URL"),
+	databaseUrl, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+		Name:       currentOperation.FormatParameter("DATABASE_URL"),
 		Decryption: true,
 	})
 	if err != nil {
@@ -72,8 +72,8 @@ func start() int {
 		errlog.Internal(envCtx, nil, "database_url_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
-	redisAddr, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
-		Name:       p.FormatParameter("REDIS_ADDR"),
+	redisAddr, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+		Name:       currentOperation.FormatParameter("REDIS_ADDR"),
 		Decryption: false,
 	})
 	if err != nil {
@@ -81,8 +81,8 @@ func start() int {
 		errlog.Internal(envCtx, nil, "redis_address_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
-	redisPassword, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
-		Name:       p.FormatParameter("REDIS_PASSWORD"),
+	redisPassword, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+		Name:       currentOperation.FormatParameter("REDIS_PASSWORD"),
 		Decryption: true,
 	})
 	if err != nil {
@@ -90,8 +90,8 @@ func start() int {
 		errlog.Internal(envCtx, nil, "redis_password_fetch", failure.InternalGeneralError, err)
 		return 1
 	}
-	kafkaAddr, err := parameter.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
-		Name:       p.FormatParameter("KAFKA_ADDR"),
+	kafkaAddr, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+		Name:       currentOperation.FormatParameter("KAFKA_ADDR"),
 		Decryption: false,
 	})
 	if err != nil {
