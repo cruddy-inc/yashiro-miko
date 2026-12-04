@@ -1,39 +1,70 @@
 from pydantic import BaseModel, Field
 from enum import StrEnum
 
+
 class ScamTypology(StrEnum):
-    SCAM_TYPOLOGY_BANK_IMPERSONATION = "SCAM_TYPOLOGY_BANK_IMPERSONATION"
-    SCAM_TYPOLOGY_INVESTMENT_SCAM = "SCAM_TYPOLOGY_INVESTMENT_SCAM"
-    SCAM_TYPOLOGY_ROMANCE_SCAM = "SCAM_TYPOLOGY_ROMANCE_SCAM"
-    SCAM_TYPOLOGY_INVOICE_REDIRECTION = "SCAM_TYPOLOGY_INVOICE_REDIRECTION"
-    SCAM_TYPOLOGY_MULE_ACCOUNT = "SCAM_TYPOLOGY_MULE_ACCOUNT"
-    SCAM_TYPOLOGY_ACCOUNT_TAKEOVER = "SCAM_TYPOLOGY_ACCOUNT_TAKEOVER"
-    SCAM_TYPOLOGY_UNKNOWN = "SCAM_TYPOLOGY_UNKNOWN"
-    SCAM_TYPOLOGY_NONE_DETECTED = "SCAM_TYPOLOGY_NONE_DETECTED"
+    BANK_IMPERSONATION = "BANK_IMPERSONATION"
+    INVESTMENT_SCAM = "INVESTMENT_SCAM"
+    ROMANCE_SCAM = "ROMANCE_SCAM"
+    INVOICE_REDIRECTION = "INVOICE_REDIRECTION"
+    MULE_ACCOUNT = "MULE_ACCOUNT"
+    ACCOUNT_TAKEOVER = "ACCOUNT_TAKEOVER"
+    UNKNOWN = "UNKNOWN"
+    NONE_DETECTED = "NONE_DETECTED"
 
 
 class DecisionAct(StrEnum):
-    DECISION_ACTION_PASS = "DECISION_ACTION_PASS"
-    DECISION_ACTION_STEP_UP = "DECISION_ACTION_STEP_UP"
-    DECISION_ACTION_HOLD = "DECISION_ACTION_HOLD"
-    DECISION_ACTION_BLOCK = "DECISION_ACTION_BLOCK"
-    DECISION_ACTION_ESCALATE_TO_ANALYST = "DECISION_ACTION_ESCALATE_TO_ANALYST"
+    ABSTAIN = "ABSTAIN"  # This is the abstain option - which means that the model doesn't see a reason to escalate.
+    STEP_UP = "STEP_UP"
+    HOLD = "HOLD"
+    BLOCK = "BLOCK"
+
 
 
 class RiskPriority(StrEnum):
-    RISK_PRIORITY_LOW = "RISK_PRIORITY_LOW"
-    RISK_PRIORITY_MEDIUM = "RISK_PRIORITY_MEDIUM"
-    RISK_PRIORITY_HIGH = "RISK_PRIORITY_HIGH"
-    RISK_PRIORITY_CRITICAL = "RISK_PRIORITY_CRITICAL"
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    CRITICAL = "CRITICAL"
 
 
-class MikoDecisionOutput(BaseModel):
-    decision: DecisionAct
+class FraudLikelihood(StrEnum):
+    VERY_UNLIKELY = "VERY_UNLIKELY"
+    UNLIKELY = "UNLIKELY"
+    UNCERTAIN = "UNCERTAIN"
+    LIKELY = "LIKELY"
+    VERY_LIKELY = "VERY_LIKELY"
+
+
+class Assesment(BaseModel):
+    decision: DecisionAct = Field(
+        ...,
+        description=(
+            "ABSTAIN: No extra risk seen. "
+            "STEP_UP: Moderate risk, add friction. "
+            "HOLD: Strong risk, open analyst case. "
+            "BLOCK: Certain scam, halt payment."
+        )
+    )
     risk_typology: list[ScamTypology]
     risk_priority: RiskPriority
-    confidence: float = Field(
-        ..., ge=0.0, le=100, description="Confidence score between 0 and 100"
+    fraud_likehood: FraudLikelihood = Field(
+        ...,
+        description=(
+            "Confidence level in the assessment. Mark UNCERTAIN if data is ambiguous or contradictory."
+        )
     )
+    degraded: bool = Field(
+        default=False,
+        description="Set to true if fallback logic was triggered due to execution or validation failure."
+    )
+
+class MikoDecisionOutput(BaseModel):
+    assesment: Assesment = Field(
+        ...,
+        description="Structured risk evaluation of the payment case"
+    )
+
     explanation_message: str = Field(
         ..., description="Explanation of the AI for the message of the decision made"
     )
