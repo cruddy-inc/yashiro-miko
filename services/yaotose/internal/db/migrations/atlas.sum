@@ -1,4 +1,4 @@
-h1:RzlwMLu7dyaWLgCfFw7MUdVbi1jIngBGg7CZKewPVN8=
+h1:cWjXLMWkjRzUYGFtXEmRaZrhcCUK91EIJLwcScmMSyU=
 20261116164043_create_blacklist_table.sql h1:sTXJDa4IaN9P+i+76Bn8uHvCFSPflJe/H4pwDGBgccs=
 20261116170556_create_payer_to_payee_table.sql h1:bqE5zO40ecC+UFWRMpW+ECTtY8I+/Y8Q6LuSnCYO8JQ=
 20261116180350_update_version_format_and_fix_bugs.sql h1:+NkD7RFKnOaeUtMxh2afNxro6jyTIoxem9/KU405NGc=
@@ -6,3 +6,4 @@ h1:RzlwMLu7dyaWLgCfFw7MUdVbi1jIngBGg7CZKewPVN8=
 20261121110513_create_cases_opened_table.sql h1:rGpHUY+Qb1eUO8mITRWkDwGRFPbqRGk56BHqZJUErPw=
 20261123092545_update_kafka_case_from_text_to_bytea.sql h1:ZXGDOnjYKTHenZRc7ZMFgNbmZFZwQbUu+uHtGj+/kCA=
 20261201155909_delete_unnecessary_fields.sql h1:3Qtk+YydSDPwpRnMK7h1vmosdi1/K/sha36b5W8G7Yw=
+20261204185337_create_retry_and_timeout_rows.sql h1:8qFOgEUZHpROA1Zmy52AQWlmElCpFP/Y74c5lWTYrPE=

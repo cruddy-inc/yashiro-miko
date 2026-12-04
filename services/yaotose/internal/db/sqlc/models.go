@@ -11,8 +11,6 @@ import (
 type YaotoseBlacklist struct {
 	TenantID      string
 	IbanHash      string
-	KeyID         string
-	Reason        []string
 	AiMessage     string
 	BlacklistedAt pgtype.Timestamptz
 	ExpiresAt     pgtype.Timestamptz
@@ -24,6 +22,8 @@ type YaotoseCasesOpened struct {
 	KafkaCase   []byte
 	Payload     []byte
 	Status      string
+	RetryCount  int32
+	Timeout     int64
 	CreatedAt   int64
 	PublishedAt *int64
 }
@@ -32,7 +32,6 @@ type YaotosePayerPayee struct {
 	TenantID         string
 	PayerHash        string
 	PayeeHash        string
-	KeyID            string
 	NPayments        int32
 	TotalAmount      int64
 	MinAmount        int64

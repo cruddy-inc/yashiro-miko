@@ -42,6 +42,8 @@ CREATE TABLE yaotose.cases_opened (
     kafka_case BYTEA NOT NULL,
     payload BYTEA NOT NULL,
     status TEXT NOT NULL,
+    retry_count INT NOT NULL DEFAULT 0,
+    timeout BIGINT NOT NULL DEFAULT 0,
     created_at BIGINT NOT NULL DEFAULT EXTRACT(EPOCH FROM now())::bigint,
     published_at BIGINT
 );

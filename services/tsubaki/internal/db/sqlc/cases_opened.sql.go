@@ -10,8 +10,8 @@ import (
 )
 
 const getFailedCasesOpened = `-- name: GetFailedCasesOpened :many
-SELECT case_id, kafka_topic, kafka_case, payload, status, created_at, published_at FROM yaotose.cases_opened
-WHERE status = "PENDING" AND published_at IS NOT NULL
+SELECT case_id, kafka_topic, kafka_case, payload, status, retry_count, timeout, created_at, published_at FROM yaotose.cases_opened
+WHERE status = 'PENDING' AND published_at IS NOT NULL AND timeout <= EXTRACT(EPOCH FROM now())::bigint
 LIMIT 500
 `
 
@@ -30,6 +30,8 @@ func (q *Queries) GetFailedCasesOpened(ctx context.Context) ([]YaotoseCasesOpene
 			&i.KafkaCase,
 			&i.Payload,
 			&i.Status,
+			&i.RetryCount,
+			&i.Timeout,
 			&i.CreatedAt,
 			&i.PublishedAt,
 		); err != nil {
@@ -45,12 +47,25 @@ func (q *Queries) GetFailedCasesOpened(ctx context.Context) ([]YaotoseCasesOpene
 
 const insertCasesOpenedPublished = `-- name: InsertCasesOpenedPublished :exec
 UPDATE yaotose.cases_opened SET
-    status = "SENT",
+    status = 'SENT',
     published_at = EXTRACT(EPOCH FROM now())::bigint
 WHERE case_id = $1
 `
 
 func (q *Queries) InsertCasesOpenedPublished(ctx context.Context, caseID string) error {
 	_, err := q.db.Exec(ctx, insertCasesOpenedPublished, caseID)
+	return err
+}
+
+const updateCasesOpenedDeathApproach = `-- name: UpdateCasesOpenedDeathApproach :exec
+UPDATE yaotose.cases_opened SET
+    retry_count = retry_count+1,
+    timeout = EXTRACT(EPOCH FROM now())::bigint + (CASE WHEN retry_count <= 5 THEN POWER(2, retry_count+1)*60 ELSE 3600 END),
+    status = CASE WHEN retry_count >= 15 THEN 'DEAD' ELSE status END
+WHERE case_id = $1
+`
+
+func (q *Queries) UpdateCasesOpenedDeathApproach(ctx context.Context, caseID string) error {
+	_, err := q.db.Exec(ctx, updateCasesOpenedDeathApproach, caseID)
 	return err
 }
