@@ -21,9 +21,9 @@ import (
 
 type KeyRerollWorker struct {
 	river.WorkerDefaults[KeyRerollArgs]
-	Secret           *domain.RerollStore
+	Secret           domain.RerollStorer
 	SSMClient        *ssm.Client
-	CurrentOperation *parameter.CurrentOperation
+	CurrentOperation domain.CurrentOperation
 }
 
 func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs]) error {
@@ -111,7 +111,7 @@ func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs
 
 	insertCtx, insertSpan := tracer.Start(rootCtx, "secret.key.data.insert")
 	defer insertSpan.End()
-	err = parameter.PutParameter(k.SSMClient, insertCtx, []parameter.ParamInsert{
+	err = k.CurrentOperation.PutParameter(k.SSMClient, insertCtx, []parameter.ParamInsert{
 		{
 			Name:      k.CurrentOperation.FormatParameter("PREVIOUS_KEY"),
 			Value:     previousKey,
