@@ -3,6 +3,8 @@ package casesclosed
 import (
 	"context"
 	"log/slog"
+	"pkg/errlog"
+	"pkg/failure"
 	"pkg/logger"
 	db "tsubaki/internal/db/sqlc"
 
@@ -27,6 +29,12 @@ func (c *CasesClosedWorker) Work(ctx context.Context, job *river.Job[CasesClosed
 	fetchCtx, fetchSpan := tracer.Start(rootCtx, "cases.closed.expired.fetch")
 	defer fetchSpan.End()
 
-	_ = c.Queries.DeleteExpiredCasesClosed(fetchCtx)
+	err := c.Queries.DeleteExpiredCasesClosed(fetchCtx)
+	if err != nil {
+		err = failure.Wrap("tsubaki.cases.closed.expired.delete", err)
+		errlog.Internal(fetchCtx, nil, "expired_delete", failure.InternalGeneralError, err)
+		return err
+	}
+
 	return nil
 }

@@ -251,7 +251,8 @@ func start() int {
 	riverRunCtx, riverRunSpan := tracer.Start(riverCtx, "river.client.start")
 	defer riverRunSpan.End()
 	riverClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Workers: workers,
+		Workers:     workers,
+		MaxAttempts: 3,
 		Queues: map[string]river.QueueConfig{
 			river.QueueDefault: {
 				MaxWorkers: 15,
