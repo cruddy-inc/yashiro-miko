@@ -19,7 +19,7 @@ import (
 type CurrencyTrackWorker struct {
 	river.WorkerDefaults[CurrencyTrackArgs]
 	HttpClient domain.HttpDo
-	Rates      *domain.CurrencyStore
+	Rates      domain.CurrencyStorer
 }
 
 type Currency string
