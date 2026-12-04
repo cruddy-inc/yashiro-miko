@@ -7,9 +7,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"pkg/crypto"
 	"testing"
 	"time"
-	"yaotose/internal/crypto"
 	"yaotose/internal/normalize"
 
 	"github.com/bytedance/sonic"
