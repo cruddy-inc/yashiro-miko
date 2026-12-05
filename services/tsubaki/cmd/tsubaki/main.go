@@ -3,14 +3,12 @@ package tsubaki
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
-	"pkg/errlog"
+	"pkg"
 	"pkg/failure"
-	"pkg/logger"
 	"pkg/parameter"
 	"syscall"
 	"time"
@@ -31,23 +29,33 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivermigrate"
 	"github.com/twmb/franz-go/pkg/kgo"
-	"go.opentelemetry.io/otel"
 	"google.golang.org/grpc"
 )
 
-func main() {
-	os.Exit(start())
+type SubDependencies struct {
+	currency         domain.CurrencyStorer
+	httpClient       domain.HttpDo
+	reroll           domain.RerollStorer
+	currentOperation *parameter.CurrentOperation
+	ssmClient        *ssm.Client
+	grpcAddr         string
+	secretKey        string
 }
 
-func start() int {
-	ctx := context.Background()
-	l := logger.NewLogger("tsubaki")
-	log := l.With(slog.String("op", "tsubaki.main"))
-	ctx = logger.SetLogger(ctx, log)
+type Tsubaki struct {
+	p   *pkg.Options
+	sub *SubDependencies
+}
 
-	tracer := otel.Tracer("tsubaki/cmd/tsubaki")
-	rootCtx, rootSpan := tracer.Start(ctx, "main.start")
-	defer rootSpan.End()
+func NewTsubaki(p *pkg.Options, sub *SubDependencies) *Tsubaki {
+	return &Tsubaki{
+		p:   p,
+		sub: sub,
+	}
+}
+
+func main() {
+	ctx := context.Background()
 
 	httpClient := http.Client{
 		Timeout: 30 * time.Second,
@@ -63,136 +71,115 @@ func start() int {
 		},
 	}
 
-	awsCtx, awsSpan := tracer.Start(rootCtx, "aws.config.load")
-	defer awsSpan.End()
-
-	c, err := ssmconf.LoadDefaultConfig(awsCtx)
+	c, err := ssmconf.LoadDefaultConfig(ctx)
 	if err != nil {
 		err = failure.Wrap("tsubaki.aws.config.load", err)
-		errlog.Internal(awsCtx, nil, "config_load", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to load AWS SDK config: %w", err))
 	}
 
 	ssmClient := ssm.NewFromConfig(c)
-
-	envCtx, envSpan := tracer.Start(rootCtx, "environment.variable.fetch")
-	defer envSpan.End()
 
 	environment := os.Getenv("ENVIRONMENT")
 	if environment == "" {
 		err := failure.EmptyValue("ENVIRONMENT")
 		err = failure.Wrap("tsubaki.config.environment.variable.fetch", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "environment_variable_fetch", failure.InternalEmptyValueError, err)
-		return 1
+		panic(fmt.Errorf("failed to read required ENVIRONMENT variable: %w", err))
 	}
 
 	currentOperation, err := parameter.NewOperation(parameter.Tsubaki, parameter.Env(environment))
 	if err != nil {
 		err = failure.Wrap("tsubaki.parameter.operation.create", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "operation_create", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to create SSM parameter operation: %w", err))
 	}
 
-	databaseURL, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	databaseURL, err := currentOperation.FetchParameter(ssmClient, ctx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("DATABASE_URL"),
 		Decryption: true,
 	})
 	if err != nil {
 		err = failure.Wrap("tsubaki.parameter.database.url.fetch", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "database_url_fetch", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to fetch DATABASE_URL from SSM: %w", err))
 	}
 
-	kafkaAddr, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	kafkaAddr, err := currentOperation.FetchParameter(ssmClient, ctx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("KAFKA_ADDR"),
 		Decryption: false,
 	})
 	if err != nil {
 		err = failure.Wrap("tsubaki.parameter.kafka.address.fetch", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "kafka_address_fetch", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to fetch KAFKA_ADDR from SSM: %w", err))
 	}
 
-	gRPCAddr, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	gRPCAddr, err := currentOperation.FetchParameter(ssmClient, ctx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("GRPC_ADDR"),
 		Decryption: false,
 	})
 	if err != nil {
 		err = failure.Wrap("tsubaki.parameter.grpc.address.fetch", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "grpc_address_fetch", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to fetch GRPC_ADDR from SSM: %w", err))
 	}
 
-	secretKey, err := currentOperation.FetchParameter(ssmClient, envCtx, parameter.ParamFetch{
+	secretKey, err := currentOperation.FetchParameter(ssmClient, ctx, parameter.ParamFetch{
 		Name:       currentOperation.FormatParameter("SECRET_KEY"),
 		Decryption: true,
 	})
 	if err != nil {
 		err = failure.Wrap("tsubaki.parameter.secret.key.fetch", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(envCtx, nil, "secret_key_fetch", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to fetch SECRET_KEY from SSM: %w", err))
 	}
-
-	poolCtx, poolSpan := tracer.Start(rootCtx, "pool.connection.create")
-	defer poolSpan.End()
 
 	conf, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		err = failure.Wrap("tsubaki.database.pool.config.parse", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Database(poolCtx, nil, "pool_config_parse", err)
-		return 1
+		panic(fmt.Errorf("failed to parse database pool config: %w", err))
 	}
 
-	pool, err := pgxpool.NewWithConfig(poolCtx, conf)
+	pool, err := pgxpool.NewWithConfig(ctx, conf)
 	if err != nil {
 		err = failure.Wrap("tsubaki.database.pool.connection.create", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Database(poolCtx, nil, "pool_connection_create", err)
-		return 1
+		panic(fmt.Errorf("failed to create database connection pool: %w", err))
 	}
 	defer pool.Close()
 
-	queries := db.New(pool)
-
-	kafkaCtx, kafkaSpan := tracer.Start(rootCtx, "kafka.client.create")
-	defer kafkaSpan.End()
 	kafkaClient, err := kgo.NewClient(
 		kgo.SeedBrokers(kafkaAddr),
 	)
 	if err != nil {
 		err = failure.Wrap("tsubaki.kafka.client.create", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Kafka(kafkaCtx, nil, "client_create", err)
-		return 1
+		panic(fmt.Errorf("failed to create Kafka client: %w", err))
 	}
 
-	riverCtx, riverSpan := tracer.Start(rootCtx, "river.setup.start")
-	defer riverSpan.End()
-
-	riverSetupCtx, riverSetupSpan := tracer.Start(riverCtx, "river.migrator.create")
-	defer riverSetupSpan.End()
 	migrator, err := rivermigrate.New(riverpgxv5.New(pool), nil)
 	if err != nil {
 		err = failure.Wrap("tsubaki.river.migrator.create", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(riverSetupCtx, nil, "migrator_create", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to create River migrator: %w", err))
 	}
 
 	_, err = migrator.Migrate(context.Background(), rivermigrate.DirectionUp, nil)
 	if err != nil {
 		err = failure.Wrap("tsubaki.river.migrator.migrate", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(riverSetupCtx, nil, "migrator_migrate", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to run River migrations: %w", err))
 	}
+
+	t := NewTsubaki(&pkg.Options{
+		Pool:  pool,
+		Kafka: kafkaClient,
+	}, &SubDependencies{
+		currency:         &domain.CurrencyStore{},
+		httpClient:       &httpClient,
+		reroll:           &domain.RerollStore{},
+		currentOperation: currentOperation,
+		ssmClient:        ssmClient,
+		grpcAddr:         gRPCAddr,
+		secretKey:        secretKey,
+	})
+
+	os.Exit(t.Run(ctx))
+}
+
+func (t *Tsubaki) Run(ctx context.Context) int {
+
+	queries := db.New(t.p.Pool)
 
 	periodicJobs := []*river.PeriodicJob{
 		river.NewPeriodicJob(
@@ -227,17 +214,17 @@ func start() int {
 
 	workers := river.NewWorkers()
 	keyRerollWorker := &reroll.KeyRerollWorker{
-		Secret:           &domain.RerollStore{},
-		SSMClient:        ssmClient,
-		CurrentOperation: currentOperation,
+		Secret:           t.sub.reroll,
+		SSMClient:        t.sub.ssmClient,
+		CurrentOperation: t.sub.currentOperation,
 	}
 	casesOpenedOutboxWorker := &kafka.CasesOpenedOutboxWorker{
 		Queries: queries,
-		Kafka:   kafkaClient,
+		Kafka:   t.p.Kafka,
 	}
 	currencyWorker := &currency.CurrencyTrackWorker{
-		HttpClient: &httpClient,
-		Rates:      &domain.CurrencyStore{},
+		HttpClient: t.sub.httpClient,
+		Rates:      t.sub.currency,
 	}
 	casesClosedWorker := &casesclosed.CasesClosedWorker{
 		Queries: queries,
@@ -248,9 +235,7 @@ func start() int {
 	river.AddWorker(workers, currencyWorker)
 	river.AddWorker(workers, casesClosedWorker)
 
-	riverRunCtx, riverRunSpan := tracer.Start(riverCtx, "river.client.start")
-	defer riverRunSpan.End()
-	riverClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+	riverClient, err := river.NewClient(riverpgxv5.New(t.p.Pool), &river.Config{
 		Workers:     workers,
 		MaxAttempts: 3,
 		Queues: map[string]river.QueueConfig{
@@ -262,9 +247,7 @@ func start() int {
 	})
 	if err != nil {
 		err = failure.Wrap("tsubaki.river.client.create", err)
-		fmt.Fprintf(os.Stderr, "tsubaki.main: %v\n", err)
-		errlog.Internal(riverRunCtx, nil, "client_create", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to create River client: %w", err))
 	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -273,41 +256,34 @@ func start() int {
 	err = riverClient.Start(ctx)
 	if err != nil {
 		err = failure.Wrap("tsubaki.river.client.start", err)
-		fmt.Fprintf(os.Stderr, "main: %v\n", err)
-		errlog.Internal(riverRunCtx, nil, "client_start", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to start River client: %w", err))
 	}
-	slog.Info("River started")
 
 	// FIND REFERENCE AT: https://grpc.io/docs/languages/go/basics/#starting-the-server
-	connCtx, connSpan := tracer.Start(rootCtx, "grpc.connection.listen")
-	defer connSpan.End()
-	lis, err := net.Listen("tcp", gRPCAddr)
+	lis, err := net.Listen("tcp", t.sub.grpcAddr)
 	if err != nil {
 		err = failure.Wrap("tsubaki.grpc.listener.create", err)
-		errlog.General(connCtx, nil, "listener_create", failure.InternalGeneralError, err)
-		return 1
+		panic(fmt.Errorf("failed to create gRPC listener: %w", err))
 	}
 
-	handler := tsubakigrpc.New(queries, secretKey)
+	handler := tsubakigrpc.New(queries, t.sub.secretKey)
 	grpcServer := grpc.NewServer()
 	pb.RegisterRiskContextServiceServer(grpcServer, handler)
 
 	go func() {
 		if err := grpcServer.Serve(lis); err != nil {
-			errlog.General(rootCtx, nil, "server_serve", failure.InternalGeneralError, err)
+			err = failure.Wrap("tsubaki.grpc.server.serve", err)
+			panic(fmt.Errorf("failed to serve gRPC: %w", err))
 		}
 	}()
 
 	<-ctx.Done()
 
-	slog.Info("River/gRPC shutting down")
 	defer func() {
 		err := riverClient.Stop(ctx)
 		if err != nil {
 			err = failure.Wrap("tsubaki.river.client.stop", err)
-			fmt.Fprintf(os.Stderr, "main: %v\n", err)
-			errlog.Internal(riverRunCtx, nil, "client_stop", failure.InternalGeneralError, err)
+			panic(fmt.Errorf("failed to stop River client: %w", err))
 		}
 	}()
 
