@@ -4,7 +4,6 @@ import (
 	db "azami/internal/db/sqlc"
 	"azami/internal/domain"
 	"context"
-	"encoding/json"
 	"log/slog"
 	"net/http"
 	"pkg/errlog"
@@ -46,7 +45,7 @@ func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
 	}
 
 	var data map[string]any
-	_ = json.Unmarshal(item.Payload, &data)
+	_ = sonic.Unmarshal(item.Payload, &data)
 
 	var aiMessage *string
 	if miko, ok := data["miko"].(map[string]any); ok {

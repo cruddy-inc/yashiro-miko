@@ -28,12 +28,19 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.approve.start")
 	defer rootSpan.End()
 
-	requestCtx, requestSpan := tracer.Start(rootCtx, "cases.closed.request.decode")
+	requestCtx, requestSpan := tracer.Start(rootCtx, "cases.closed.request.process")
 	defer requestSpan.End()
 
 	if err := sonic.ConfigDefault.NewDecoder(req.Body).Decode(&decision); err != nil {
 		err = failure.Wrap("azami.json.cases.closed.request.decode", err)
 		errlog.Json(requestCtx, w, "cases_closed_request_decode", err)
+		return
+	}
+
+	if req.Header.Get("Content-Type") != "application/json" {
+		err := failure.Invalid("header", "'Content-Type' is not 'application/json'")
+		err = failure.Wrap("azami.http.cases.closed.header.check", err)
+		errlog.Resource(requestCtx, w, "cases_closed_header_check", failure.InvalidError, err)
 		return
 	}
 
@@ -47,7 +54,7 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	var amount int64 = 0
+	var amount int64 = 1
 	if item.Amount != nil {
 		amount = *item.Amount
 	}
