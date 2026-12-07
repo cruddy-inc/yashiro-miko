@@ -283,14 +283,24 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if verdict.Decision != "ALLOW" {
-		w.WriteHeader(http.StatusOK)
-		w.Header().Set("Content-Type", "application/json")
-		s := sonic.ConfigStd.NewEncoder(w)
-		_ = s.Encode(map[string]string{
-			"message": "Transaction has been stopped due to suspiciou activities, please, contact the operator if it's a misunderstanding",
-		})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	s := sonic.ConfigStd.NewEncoder(w)
+
+	if verdict.Decision == "ALLOW" {
+		rawBytes, err := sonic.Marshal(r.Body)
+		if err != nil {
+			err = failure.Wrap("yaotose.json.request.body.marshal", err)
+			errlog.Json(evalCtx, w, "request_body_marshal", err)
+			return
+		}
+		_ = s.Encode(rawBytes)
+		return
 	}
+
+	_ = s.Encode(map[string]string{
+		"message": "Transaction has been stopped due to suspiciou activities, please, contact the operator if it's a misunderstanding",
+	})
 
 	currKey, err := hex.DecodeString(secretKey.CurrentSecretKey)
 	if err != nil {
