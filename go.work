@@ -3,6 +3,7 @@ go 1.26.9
 use (
 	./pkg
 	./services/azami
+	./services/oumi
 	./services/tsubaki
 	./services/yaotose
 )
