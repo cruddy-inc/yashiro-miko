@@ -16,7 +16,7 @@ message PayerSecurityContext {
 WITH target_id AS (
     SELECT customer_id
     FROM bank.accounts
-    WHERE iban = sqlc.arg('payee_iban')
+    WHERE iban = sqlc.arg('payer_iban')
 ),
 profile_changes AS (
     SELECT

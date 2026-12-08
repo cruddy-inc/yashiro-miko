@@ -77,7 +77,7 @@ func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 		errlog.Database(databaseCtx, nil, "payee_profile_fetch", err)
 		return nil, err
 	}
-	payerSecurityContext, err := t.Queries.GetPayerSecurityContext(databaseCtx, payeeRawIban)
+	payerSecurityContext, err := t.Queries.GetPayerSecurityContext(databaseCtx, payerRawIban)
 	if err != nil {
 		err = failure.Wrap("tsubaki.database.payer.security.context.fetch", err)
 		errlog.Database(databaseCtx, nil, "payer_security_context_fetch", err)
