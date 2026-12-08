@@ -1,21 +1,12 @@
 from miko.retrieval.ingestion.load_documents import load_documents
-from pathlib import Path
 from unicodedata import normalize
 import re
 from typing import Any
 import frontmatter
 
-def normalize_documents(
-    root: str | Path,
-    ignored_files: set[str] | None = None,
-    excluded_directories: set[str] | None = None,
-) -> list[dict[str, Any]]:
+def normalize_documents() -> list[dict[str, Any]]:
 
-    documents = load_documents(
-        root=root,
-        ignored_files=ignored_files,
-        excluded_directories=excluded_directories
-    )
+    documents = load_documents()
 
     normalize_docs: list[dict[str, Any]] = []
 

@@ -4,17 +4,9 @@ from miko.core.logging.logger import get_logger
 
 okitsune = get_logger("ingest.load_document")
 
-def load_documents(
-    root: str | Path,
-    ignored_files: set[str] | None = None,
-    excluded_directories: set[str] | None = None,
-) -> list[dict[str, str]]:
-    root_path = Path.home() / root
-    files = discover_documents(
-        root=root,
-        ignored_files=ignored_files or set(),
-        excluded_directories=excluded_directories or set(),
-    )
+def load_documents() -> list[dict[str, str]]:
+    root_path = Path.home() / "yasiro-miko"
+    files = discover_documents()
 
     documents: list[dict[str, str]] = []
     for filename in files:

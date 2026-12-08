@@ -5,16 +5,11 @@ from miko.core.logging.errors import (
     ResourceFileNotFoundError,
 )
 
-def discover_documents(
-    root: str | Path,
-    ignored_files: set[str] | None = None,
-    excluded_directories: set[str] | None = None,
-) -> list[Path]:
+def discover_documents() -> list[Path]:
 
-    root_path = Path.home() / root
+    root_path = Path.home() / "yashiro-miko"
     kb_path = root_path / "data" / "kb"
-    ignored_f = ignored_files or set()
-    excluded_dir = excluded_directories or set()
+    ignored_f = {"README.md"}
 
     if not root_path.is_dir():
         if root_path.exists():
@@ -47,11 +42,6 @@ def discover_documents(
         topdown=True,
         onerror=handle_walk_error,
     ):
-        dirs[:] = sorted(
-            directory
-            for directory in dirs
-            if directory not in excluded_dir
-        )
 
         valid_files = sorted(
             filename

@@ -1,5 +1,4 @@
 from miko.retrieval.ingestion.normalize import normalize_documents
-from pathlib import Path
 from langchain_text_splitters import (
     MarkdownHeaderTextSplitter,
     RecursiveCharacterTextSplitter,
@@ -27,17 +26,9 @@ integral_metadata_keys = {
 }
 
 
-def chunk_documents(
-    root: str | Path,
-    ignored_files: set[str] | None = None,
-    excluded_directories: set[str] | None = None,
-) -> list[Document]:
+def chunk_documents() -> list[Document]:
 
-    norm_doc_list = normalize_documents(
-        root,
-        ignored_files,
-        excluded_directories,
-    )
+    norm_doc_list = normalize_documents()
 
     markdown_splitter = MarkdownHeaderTextSplitter(
         headers_to_split_on=headers_to_split_on,
