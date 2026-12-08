@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"oumi/cmd/explain"
+	"oumi/cmd/replicate"
 
 	"github.com/spf13/cobra"
 )
@@ -21,4 +22,5 @@ func Execute() {
 
 func init() {
 	rootCmd.AddCommand(explain.NewExplainCmd())
+	rootCmd.AddCommand(replicate.NewReplicateCmd())
 }
