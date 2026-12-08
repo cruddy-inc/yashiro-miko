@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"oumi/internal/domain"
 
 	"github.com/spf13/cobra"
 )
@@ -27,11 +28,11 @@ func NewExplainCmd() *cobra.Command {
 			topic := args[0]
 
 			if short {
-				fmt.Fprintln(os.Stdout, ExplainShort[topic])
+				fmt.Fprintln(os.Stdout, domain.ExplainShort[topic])
 				return nil
 			}
 
-			fmt.Fprintln(os.Stdout, ExplainLong[topic])
+			fmt.Fprintln(os.Stdout, domain.ExplainLong[topic])
 			return nil
 		},
 	}

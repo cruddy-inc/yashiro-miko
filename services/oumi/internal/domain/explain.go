@@ -1,4 +1,4 @@
-package explain
+package domain
 
 var ExplainShort = map[string]string{
 	"yaotose": `A service that processes a transfer request and decides whether to allow it.
