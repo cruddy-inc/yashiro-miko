@@ -3,6 +3,7 @@ package httpy
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -69,9 +70,14 @@ func (s *Service) insertPayerPayee(t *testing.T, payerNormIban string, payeeNorm
 
 	ctx := context.Background()
 
-	secretKey := "7c8f2b4a1e9d3c5b8f0a2d4e6f1b3c5a7e9d1b3c5a7e9d1b3c5a7e9d1b3c5a7e"
-	payerToken := crypto.HMAC([]byte(secretKey), payerNormIban)
-	payeeToken := crypto.HMAC([]byte(secretKey), payeeNormIban)
+	secret := "7c8f2b4a1e9d3c5b8f0a2d4e6f1b3c5a7e9d1b3c5a7e9d1b3c5a7e9d1b3c5a7e"
+	secretKey, err := hex.DecodeString(secret)
+	if err != nil {
+		t.Fatalf("failed to decode secret key: %v", err)
+	}
+
+	payerToken := crypto.HMAC(secretKey, payerNormIban)
+	payeeToken := crypto.HMAC(secretKey, payeeNormIban)
 
 	switch {
 	case postgres != 0:
@@ -152,8 +158,13 @@ func (s *Service) insertPayerPayee(t *testing.T, payerNormIban string, payeeNorm
 func (s *Service) insertBlacklist(t *testing.T, payeeNormIban string, redis bool) {
 	t.Helper()
 
-	secretKey := "7c8f2b4a1e9d3c5b8f0a2d4e6f1b3c5a7e9d1b3c5a7e9d1b3c5a7e9d1b3c5a7e"
-	payeeToken := crypto.HMAC([]byte(secretKey), payeeNormIban)
+	secret := "7c8f2b4a1e9d3c5b8f0a2d4e6f1b3c5a7e9d1b3c5a7e9d1b3c5a7e9d1b3c5a7e"
+	secretKey, err := hex.DecodeString(secret)
+	if err != nil {
+		t.Fatalf("failed to decode secret key: %v", err)
+	}
+
+	payeeToken := crypto.HMAC(secretKey, payeeNormIban)
 
 	if redis {
 		_, err := s.Redis.Set(context.Background(), "yaotose:payee:blacklist:"+payeeToken, 1, 24*time.Hour).Result()
@@ -162,7 +173,7 @@ func (s *Service) insertBlacklist(t *testing.T, payeeNormIban string, redis bool
 		}
 	}
 
-	_, err := s.Pool.Exec(context.Background(), `
+	_, err = s.Pool.Exec(context.Background(), `
 		INSERT INTO yaotose.blacklist (
 			tenant_id,
 			iban_hash,

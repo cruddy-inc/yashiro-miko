@@ -72,14 +72,27 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	currPayeeToken := crypto.HMAC([]byte(secretKey.CurrentSecretKey), payeeNormalized)
+	currKey, err := hex.DecodeString(secretKey.CurrentSecretKey)
+	if err != nil {
+		err = failure.Wrap("yaotose.crypto.secret.key.decode", err)
+		errlog.Internal(rootCtx, w, "secret_key_decode", failure.InternalGeneralError, err)
+		return
+	}
+	prevKey, err := hex.DecodeString(secretKey.CurrentSecretKey)
+	if err != nil {
+		err = failure.Wrap("yaotose.crypto.secret.key.decode", err)
+		errlog.Internal(rootCtx, w, "secret_key_decode", failure.InternalGeneralError, err)
+		return
+	}
+
+	currPayeeToken := crypto.HMAC(currKey, payeeNormalized)
 	if currPayeeToken == "" {
 		err := failure.InternalGeneral("secret_key_hmac", "failed to generate HMAC for payee IBAN")
 		err = failure.Wrap("yaotose.http.payee.iban.hmac", err)
 		errlog.Internal(normalizeCtx, w, "payee_iban_hmac", failure.InternalEmptyValueError, err)
 		return
 	}
-	prevPayeeToken := crypto.HMAC([]byte(secretKey.PreviousSecretKey), payeeNormalized)
+	prevPayeeToken := crypto.HMAC(prevKey, payeeNormalized)
 	if prevPayeeToken == "" {
 		err := failure.InternalGeneral("secret_key_hmac", "failed to generate HMAC for previous payee IBAN")
 		err = failure.Wrap("yaotose.http.payee.iban.hmac.previous", err)
@@ -165,7 +178,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	payerToken := crypto.HMAC([]byte(secretKey.CurrentSecretKey), payerNormalized)
+	payerToken := crypto.HMAC(currKey, payerNormalized)
 	if payerToken == "" {
 		err := failure.InternalGeneral("secret_key_hmac", "failed to generate HMAC for payer IBAN")
 		err = failure.Wrap("yaotose.http.payer.iban.hmac", err)
@@ -207,37 +220,46 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 
 	items, err := data.Result()
 	if err != nil {
-		err = failure.InternalGeneral("redis_data_parse", "failed to parse redis data")
-		err = failure.Wrap("yaotose.redis.transaction.history.fetch", err)
-		errlog.Redis(historyCtx, w, "transaction_history_fetch", err)
-		return
+		if err == redis.Nil {
+			// No transactions found, continue with zero values
+			transactionsWithin24 = 0
+			amountWithin24 = 0
+			transactionsWithin1 = 0
+			amountWithin1 = 0
+		} else {
+			err = failure.Wrap("yaotose.redis.transaction.history.fetch", err)
+			errlog.Redis(historyCtx, w, "transaction_history_fetch", err)
+			return
+		}
 	}
 
 	oneHourThreshold := time.Now().Add(time.Hour).Unix()
 
-	for _, item := range items {
-		t, a, found := strings.Cut(item, ":")
-		if !found {
-			continue
-		}
-		// time
-		ti, err := strconv.ParseInt(t, 10, 64)
-		if err != nil {
-			continue
-		}
-		// amount
-		am, err := strconv.ParseInt(a, 10, 64)
-		if err != nil {
-			continue
-		}
+	if len(items) > 0 {
+		for _, item := range items {
+			t, a, found := strings.Cut(item, ":")
+			if !found {
+				continue
+			}
+			// time
+			ti, err := strconv.ParseInt(t, 10, 64)
+			if err != nil {
+				continue
+			}
+			// amount
+			am, err := strconv.ParseInt(a, 10, 64)
+			if err != nil {
+				continue
+			}
 
-		if ti <= oneHourThreshold {
-			transactionsWithin1++
-			amountWithin1 += am
-		}
+			if ti <= oneHourThreshold {
+				transactionsWithin1++
+				amountWithin1 += am
+			}
 
-		transactionsWithin24++
-		amountWithin24 += am
+			transactionsWithin24++
+			amountWithin24 += am
+		}
 	}
 
 	var knownPayee bool
@@ -302,12 +324,6 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		"message": "Transaction has been stopped due to suspiciou activities, please, contact the operator if it's a misunderstanding",
 	})
 
-	currKey, err := hex.DecodeString(secretKey.CurrentSecretKey)
-	if err != nil {
-		err = failure.Wrap("yaotose.crypto.secret.key.decode", err)
-		errlog.Internal(rootCtx, w, "secret_key_decode", failure.InternalGeneralError, err)
-		return
-	}
 	encryptCtx, encryptSpan := tracer.Start(rootCtx, "iban.encrypt")
 	defer encryptSpan.End()
 	sT, err := crypto.EncryptVaultIban(currKey, normalize.PadTo32(payerNormalized))

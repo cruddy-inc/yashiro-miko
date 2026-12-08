@@ -1,9 +1,16 @@
 package crypto
 
-import "testing"
+import (
+	"encoding/hex"
+	"testing"
+)
 
 func TestHMAC(t *testing.T) {
-	secretKey := []byte("fddbc3332c52489cf713dfc5c2bad73f14acbae745f4753e1b9e569d65939e25")
+	secret := "fddbc3332c52489cf713dfc5c2bad73f14acbae745f4753e1b9e569d65939e25"
+	secretKey, err := hex.DecodeString(secret)
+	if err != nil {
+		t.Fatalf("failed decode string: %v", err)
+	}
 
 	test := []struct {
 		Name           string
@@ -15,7 +22,7 @@ func TestHMAC(t *testing.T) {
 			Name:           "Successfully hash",
 			SecretKey:      secretKey,
 			Iban:           "shiori oumi",
-			ExpectedOutput: "a1f40ab1132e936ecba82a9383cb223f6fe541a2c6a4ae2d09c492d816903382",
+			ExpectedOutput: "1439768dd5457f0d399e3625b930ce85e859fe9a67e0fd5b4eb9ac61d9fbe104",
 		},
 		{
 			Name:           "Failing due to nil secret key",
