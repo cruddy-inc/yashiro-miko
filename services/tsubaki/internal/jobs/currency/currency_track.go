@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"pkg/errlog"
 	"pkg/failure"
+	"pkg/intercept"
 	"pkg/logger"
 	"time"
 	"tsubaki/domain"
@@ -18,8 +19,8 @@ import (
 
 type CurrencyTrackWorker struct {
 	river.WorkerDefaults[CurrencyTrackArgs]
-	HttpClient domain.HttpDo
-	Rates      domain.CurrencyStorer
+	HttpClient intercept.HttpDo
+	Rates      intercept.Storer[domain.Currency]
 }
 
 type Currency string

@@ -2,7 +2,7 @@ package reroll
 
 import (
 	"context"
-	"errors"
+	"pkg/intercept"
 	"pkg/parameter"
 	"testing"
 	"tsubaki/domain"
@@ -10,33 +10,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/riverqueue/river"
 )
-
-type reroll struct{}
-
-func (reroll) CompareAndSwap(old *domain.Reroll, new *domain.Reroll) bool {
-	return true
-}
-func (reroll) Load() *domain.Reroll {
-	return nil
-}
-func (reroll) Store(re *domain.Reroll) {}
-
-type parameters struct {
-	Fail bool
-}
-
-func (parameters) FetchParameter(ssmClient *ssm.Client, ctx context.Context, p parameter.ParamFetch) (string, error) {
-	return "", nil
-}
-func (p parameters) PutParameter(ssmClient *ssm.Client, ctx context.Context, params []parameter.ParamInsert) error {
-	if p.Fail {
-		return errors.New("unexpected error")
-	}
-	return nil
-}
-func (parameters) FormatParameter(name string) string {
-	return name
-}
 
 func TestKeyReroll(t *testing.T) {
 	ctx := context.Background()
@@ -58,16 +31,31 @@ func TestKeyReroll(t *testing.T) {
 	for _, tt := range test {
 		t.Run(tt.Name, func(t *testing.T) {
 			worker := &KeyRerollWorker{
-				Secret:           reroll{},
-				SSMClient:        &ssm.Client{},
-				CurrentOperation: parameters{},
+				Secret: intercept.StoreLoaderFunc[domain.Reroll]{
+					OnLoad: func() *domain.Reroll {
+						return nil
+					},
+					OnStore: func(a *domain.Reroll) {},
+					OnCompareAndSwap: func(old, new *domain.Reroll) bool {
+						return true
+					},
+				},
+				SSMClient: &ssm.Client{},
+				CurrentOperation: &intercept.CurrentOperationFunc{
+					IsFailed: tt.ExpectedFailure,
+					OnFetchParameter: func(ssmClient *ssm.Client, ctx context.Context, p parameter.ParamFetch) (string, error) {
+						return "", nil
+					},
+					OnFormatParameter: func(name string) string {
+						return name
+					},
+					OnPutParameter: func(ssmClient *ssm.Client, ctx context.Context, params []parameter.ParamInsert) error {
+						return nil
+					},
+				},
 			}
 
 			if tt.ExpectedFailure {
-				worker.CurrentOperation = parameters{
-					Fail: true,
-				}
-
 				err := worker.Work(ctx, &river.Job[KeyRerollArgs]{})
 				if err == nil {
 					t.Fatal("expected error, got 'nil'")

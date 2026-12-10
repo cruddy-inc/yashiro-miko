@@ -7,13 +7,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"pkg/intercept"
 	"testing"
 	"tsubaki/domain"
 
 	"github.com/riverqueue/river"
 )
-
-type currencyStorer struct{}
 
 type httpDoer struct {
 	FailHTTP bool
@@ -35,8 +34,6 @@ func (h *httpDoer) Do(*http.Request) (*http.Response, error) {
 		Body: body,
 	}, nil
 }
-
-func (currencyStorer) Store(*domain.Currency) {}
 
 func TestWork(t *testing.T) {
 	body, err := os.ReadFile("testdata/frankfurter.json")
@@ -68,7 +65,7 @@ func TestWork(t *testing.T) {
 					FailHTTP: tt.failHTTP,
 					Body:     body,
 				},
-				Rates: currencyStorer{},
+				Rates: intercept.StoreFunc[domain.Currency](func(curr *domain.Currency) {}),
 			}
 
 			err := worker.Work(context.Background(), &river.Job[CurrencyTrackArgs]{})

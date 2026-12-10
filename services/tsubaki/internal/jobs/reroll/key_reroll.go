@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"pkg/errlog"
 	"pkg/failure"
+	"pkg/intercept"
 	"pkg/logger"
 	"pkg/parameter"
 	"strconv"
@@ -21,9 +22,9 @@ import (
 
 type KeyRerollWorker struct {
 	river.WorkerDefaults[KeyRerollArgs]
-	Secret           domain.RerollStorer
+	Secret           intercept.StoreLoader[domain.Reroll]
 	SSMClient        *ssm.Client
-	CurrentOperation domain.CurrentOperation
+	CurrentOperation intercept.CurrentOperation
 }
 
 func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs]) error {
