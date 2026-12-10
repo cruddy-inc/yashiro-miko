@@ -1,26 +1,26 @@
 package httpy
 
 import (
+	"pkg/intercept"
+	"tsubaki/domain"
 	db "yaotose/internal/db/sqlc"
-	"yaotose/internal/domain"
 	"yaotose/internal/rules"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
-	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 type Yaotose struct {
-	SecretKey domain.SecretKeyLoader
+	SecretKey intercept.Loader[domain.Reroll]
 	Redis     *redis.Client
 	Queries   *db.Queries
 	Pool      *pgxpool.Pool
 	Engine    *rules.Engine
-	Kafka     *kgo.Client
-	Currency  domain.CurrencyLoader
+	Kafka     intercept.KafkaSync
+	Currency  intercept.Loader[domain.Currency]
 }
 
-func New(secretKey domain.SecretKeyLoader, redis *redis.Client, queries *db.Queries, pool *pgxpool.Pool, engine *rules.Engine, kafka *kgo.Client, currency domain.CurrencyLoader) *Yaotose {
+func New(secretKey intercept.Loader[domain.Reroll], redis *redis.Client, queries *db.Queries, pool *pgxpool.Pool, engine *rules.Engine, kafka intercept.KafkaSync, currency intercept.Loader[domain.Currency]) *Yaotose {
 
 	return &Yaotose{
 		SecretKey: secretKey,

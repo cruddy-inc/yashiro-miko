@@ -38,6 +38,13 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	rootCtx, rootSpan := tracer.Start(ctx, "transaction.incoming.start")
 	defer rootSpan.End()
 
+	err := sonic.ConfigDefault.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		err = failure.Wrap("yaotose.json.request.decode", err)
+		errlog.Json(rootCtx, w, "request_decode", err)
+		return
+	}
+
 	tx, err := y.Pool.Begin(rootCtx)
 	if err != nil {
 		err = failure.Wrap("yaotose.database.transaction.begin", err)
@@ -47,13 +54,6 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 
 	queries := y.Queries.WithTx(tx)
 	defer tx.Rollback(rootCtx)
-
-	err = sonic.ConfigDefault.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		err = failure.Wrap("yaotose.json.request.decode", err)
-		errlog.Json(rootCtx, w, "request_decode", err)
-		return
-	}
 
 	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "transaction.data.normalize")
 	defer normalizeSpan.End()

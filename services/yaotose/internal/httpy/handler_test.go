@@ -2,6 +2,7 @@ package httpy
 
 import (
 	"net/http"
+	"pkg/intercept"
 	"pkg/testenv"
 	"testing"
 	"time"
@@ -13,87 +14,39 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-type currency struct{}
-type reroll struct{}
-
-func (reroll) Load() *tsdomain.Reroll {
-	return &tsdomain.Reroll{
-		CurrentSecretKey:  "7c8f2b4a1e9d3c5b8f0a2d4e6f1b3c5a7e9d1b3c5a7e9d1b3c5a7e9d1b3c5a7e",
-		PreviousSecretKey: "6d2f9b4c1a8e7f305d2c9b6a4e1f8d703c5a2e9b7d4f1c806a3e5b2d9c7f4108",
-		Version:           "k3",
-		UpdatedAt:         time.Now(),
-		ExpiresAt:         time.Now().Add(720 * time.Hour).Unix(),
-	}
-}
-
-func (currency) Load() *tsdomain.Currency {
-	return &tsdomain.Currency{
-		Rate: map[string]float64{
-			"AED": 4.0084,
-			"AUD": 1.640675,
-			"BDT": 136.86,
-			"BGN": 1.95583,
-			"BWP": 15.546,
-			"CAD": 1.55637,
-			"CHF": 0.916085,
-			"CLP": 1127.76,
-			"CNY": 7.274781,
-			"CRC": 483.6,
-			"CZK": 24.32775,
-			"DKK": 7.473805,
-			"EGP": 59.273,
-			"EUR": 1.0,
-			"GBP": 0.834745,
-			"GEL": 2.820275,
-			"GHS": 12.972,
-			"HKD": 8.55597,
-			"HUF": 368.242,
-			"IDR": 20036.1,
-			"ILS": 3.54919,
-			"INR": 100.861,
-			"JPY": 174.3775,
-			"KES": 141.99,
-			"KRW": 1447.08,
-			"LKR": 363.38,
-			"MAD": 10.9737,
-			"MXN": 21.36944,
-			"MYR": 4.498,
-			"NGN": 1494.1,
-			"NOK": 10.6928,
-			"NPR": 160.958,
-			"NZD": 2.006475,
-			"PHP": 69.629,
-			"PKR": 301.3462,
-			"PLN": 4.45527,
-			"RON": 5.343994,
-			"SEK": 11.18283,
-			"SGD": 1.4084,
-			"THB": 36.932,
-			"TRY": 55.5479,
-			"TZS": 2930.9,
-			"UAH": 49.1796,
-			"UGX": 4706.0,
-			"USD": 1.0917,
-			"UYU": 44.4,
-			"VND": 28204.0,
-			"XOF": 655.957,
-			"ZAR": 18.87602,
-			"ZMW": 22.831,
-		},
-		UpdatedAt: time.Now(),
-	}
-}
-
 func h(t *testing.T) *Service {
 	t.Helper()
-	pool, rdb, kfk := testenv.NewEnv(t)
+	env, err := testenv.NewEnv()
+	if err != nil {
+		t.Fatalf("failed to create test environment: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := env.Close(); err != nil {
+			t.Errorf("failed to close test environment: %v", err)
+		}
+	})
 
-	queries := db.New(pool)
+	queries := db.New(env.Pool)
 	engine, err := rules.NewEngine()
 	if err != nil {
 		t.Fatalf("failed to create go-cel engine: %v", err)
 	}
-	y := New(reroll{}, rdb, queries, pool, engine, kfk, currency{})
+	y := New(intercept.LoadFunc[tsdomain.Reroll](func() *tsdomain.Reroll {
+		return &tsdomain.Reroll{
+			CurrentSecretKey:  "7c8f2b4a1e9d3c5b8f0a2d4e6f1b3c5a7e9d1b3c5a7e9d1b3c5a7e9d1b3c5a7e",
+			PreviousSecretKey: "6d2f9b4c1a8e7f305d2c9b6a4e1f8d703c5a2e9b7d4f1c806a3e5b2d9c7f4108",
+			Version:           "k3",
+			UpdatedAt:         time.Now(),
+			ExpiresAt:         time.Now().Add(720 * time.Hour).Unix(),
+		}
+	}), env.Redis, queries, env.Pool, engine, env.Kafka, intercept.LoadFunc[tsdomain.Currency](func() *tsdomain.Currency {
+		return &tsdomain.Currency{
+			Rate: map[string]float64{
+				"EUR": 1.0,
+			},
+			UpdatedAt: time.Now(),
+		}
+	}))
 
 	r := chi.NewRouter()
 	r.Group(func(r chi.Router) {
@@ -102,7 +55,7 @@ func h(t *testing.T) *Service {
 		})
 	})
 
-	return NewService(r, rdb, kfk, pool)
+	return NewService(r, env.Redis, env.Kafka, env.Pool)
 }
 
 func TestIncomingTransaction(t *testing.T) {

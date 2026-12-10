@@ -4,16 +4,17 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"pkg/intercept"
 	"strconv"
 	"strings"
-	"yaotose/internal/domain"
+	"tsubaki/domain"
 )
 
 type Amount struct {
-	Currency domain.CurrencyLoader
+	Currency intercept.Loader[domain.Currency]
 }
 
-func AmountNew(currency domain.CurrencyLoader) *Amount {
+func AmountNew(currency intercept.Loader[domain.Currency]) *Amount {
 	return &Amount{
 		Currency: currency,
 	}

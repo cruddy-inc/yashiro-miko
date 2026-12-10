@@ -9,35 +9,14 @@ import (
 	"pkg/parameter"
 	"time"
 	tsdomain "tsubaki/domain"
-	db "yaotose/internal/db/sqlc"
-	"yaotose/internal/domain"
-	"yaotose/internal/httpy"
-	"yaotose/internal/rules"
+	"yaotose/app"
 
 	ssmconf "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
-
-type SubDependencies struct {
-	secretKey domain.SecretKeyLoader
-	currency  domain.CurrencyLoader
-}
-
-type Yaotose struct {
-	p   *pkg.Options
-	sub *SubDependencies
-}
-
-func NewYaotose(p *pkg.Options, sub *SubDependencies) *Yaotose {
-	return &Yaotose{
-		p:   p,
-		sub: sub,
-	}
-}
 
 func main() {
 	ctx := context.Background()
@@ -137,38 +116,14 @@ func main() {
 		panic(fmt.Errorf("failed to create Kafka client: %w", err))
 	}
 
-	y := NewYaotose(&pkg.Options{
+	y := app.NewYaotose(&pkg.Options{
 		Pool:  pool,
 		Redis: redisClient,
 		Kafka: kafkaClient,
-	}, &SubDependencies{
-		secretKey: &tsdomain.RerollStore{},
-		currency:  &tsdomain.CurrencyStore{},
+	}, &app.SubDependencies{
+		SecretKey: &tsdomain.RerollStore{},
+		Currency:  &tsdomain.CurrencyStore{},
 	})
 
-	os.Exit(y.Run(context.Background()))
-}
-
-// start first with postgres, redis, go-cel, kafka in finale
-func (y *Yaotose) Run(ctx context.Context) int {
-
-	queries := db.New(y.p.Pool)
-
-	goCelEng, err := rules.NewEngine()
-	if err != nil {
-		err = failure.Wrap("yaotose.cel.engine.create", err)
-		panic(fmt.Errorf("failed to create CEL engine: %w", err))
-	}
-
-	ya := httpy.New(y.sub.secretKey, y.p.Redis, queries, y.p.Pool, goCelEng, y.p.Kafka, y.sub.currency)
-
-	r := chi.NewRouter()
-
-	r.Group(func(r chi.Router) {
-		r.Route("/yaotose", func(r chi.Router) {
-			r.Post("/incoming", ya.IncomingTransaction)
-		})
-	})
-
-	return 0
+	y.Run(context.Background())
 }

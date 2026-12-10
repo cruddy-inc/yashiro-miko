@@ -1,0 +1,57 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"pkg"
+	"pkg/failure"
+	"pkg/intercept"
+	"tsubaki/domain"
+	db "yaotose/internal/db/sqlc"
+	"yaotose/internal/httpy"
+	"yaotose/internal/rules"
+
+	"github.com/go-chi/chi/v5"
+)
+
+type SubDependencies struct {
+	SecretKey intercept.Loader[domain.Reroll]
+	Currency  intercept.Loader[domain.Currency]
+	KafkaSync intercept.KafkaSync
+}
+
+type Yaotose struct {
+	P   *pkg.Options
+	Sub *SubDependencies
+}
+
+func NewYaotose(p *pkg.Options, sub *SubDependencies) *Yaotose {
+	return &Yaotose{
+		P:   p,
+		Sub: sub,
+	}
+}
+
+func (y *Yaotose) Run(ctx context.Context) {
+
+	queries := db.New(y.P.Pool)
+
+	goCelEng, err := rules.NewEngine()
+	if err != nil {
+		err = failure.Wrap("yaotose.cel.engine.create", err)
+		panic(fmt.Errorf("failed to create CEL engine: %w", err))
+	}
+
+	ya := httpy.New(y.Sub.SecretKey, y.P.Redis, queries, y.P.Pool, goCelEng, y.Sub.KafkaSync, y.Sub.Currency)
+
+	r := chi.NewRouter()
+
+	r.Group(func(r chi.Router) {
+		r.Route("/yaotose", func(r chi.Router) {
+			r.Post("/incoming", ya.IncomingTransaction)
+		})
+	})
+
+	http.ListenAndServe(":8080", r)
+}

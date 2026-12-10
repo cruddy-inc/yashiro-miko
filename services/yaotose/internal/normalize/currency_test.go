@@ -2,6 +2,7 @@ package normalize
 
 import (
 	"context"
+	"pkg/intercept"
 	"testing"
 	"time"
 	"tsubaki/domain"
@@ -44,22 +45,18 @@ func TestAmountToCent(t *testing.T) {
 	}
 }
 
-type currency struct{}
-
-func (currency) Load() *domain.Currency {
-	return &domain.Currency{
-		Rate: map[string]float64{
-			"EUR": 1.00,
-			"UAH": 0.020,
-			"USD": 0.92,
-		},
-		UpdatedAt: time.Now(),
-	}
-}
-
 func TestAmountToEurCent(t *testing.T) {
 	ctx := context.Background()
-	a := AmountNew(currency{})
+	a := AmountNew(intercept.LoadFunc[domain.Currency](func() *domain.Currency {
+		return &domain.Currency{
+			Rate: map[string]float64{
+				"EUR": 1.00,
+				"UAH": 0.020,
+				"USD": 0.92,
+			},
+			UpdatedAt: time.Now(),
+		}
+	}))
 
 	test := []struct {
 		Name           string
