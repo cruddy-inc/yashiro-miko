@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package yaotose.v1;
 
-option go_package = "github.com/cruddy-inc/yashiro-miko/services/yaotose/internal/gen/yaotose/v1;yaotosev1";
+option go_package = "github.com/cruddy-inc/yashiro-miko/pkg/gen/yaotose/v1;yaotosev1";
 
 message YaotoseData {
   repeated string rules = 1;

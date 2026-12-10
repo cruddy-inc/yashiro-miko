@@ -5,7 +5,7 @@ package miko.v1;
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 
-option go_package = "github.com/cruddy-inc/yashiro-miko/services/azami/internal/gen/miko/v1;mikov1";
+option go_package = "github.com/cruddy-inc/yashiro-miko/pkg/gen/miko/v1;mikov1";
 
 
 enum ScamTypology {
