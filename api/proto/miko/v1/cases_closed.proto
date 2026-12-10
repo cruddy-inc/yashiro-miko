@@ -7,6 +7,7 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/cruddy-inc/yashiro-miko/services/azami/internal/gen/miko/v1;mikov1";
 
+
 enum ScamTypology {
   SCAM_TYPOLOGY_UNSPECIFIED         = 0;
   SCAM_TYPOLOGY_UNKNOWN             = 1;
@@ -20,11 +21,11 @@ enum ScamTypology {
 
 enum DecisionAction {
   DECISION_ACTION_UNSPECIFIED         = 0;
-  DECISION_ACTION_PASS                = 1;
-  DECISION_ACTION_STEP_UP             = 2;
-  DECISION_ACTION_HOLD                = 3;
-  DECISION_ACTION_BLOCK               = 4;
-  DECISION_ACTION_ESCALATE_TO_ANALYST = 5;
+  DECISION_ACTION_ABSTAIN             = 1;
+  DECISION_ACTION_PASS                = 2;
+  DECISION_ACTION_STEP_UP             = 3;
+  DECISION_ACTION_HOLD                = 4;
+  DECISION_ACTION_BLOCK               = 5;
 }
 
 enum RiskPriority {
@@ -42,46 +43,56 @@ message LLMInfo {
   string prompt_version = 4;
 }
 
+enum FraudLikelihood {
+  FRAUD_LIKELIHOOD_UNSPECIFIED = 0;
+  FRAUD_LIKELIHOOD_VERY_UNLIKELY = 1;
+  FRAUD_LIKELIHOOD_UNLIKELY = 2;
+  FRAUD_LIKELIHOOD_UNCERTAIN = 3;
+  FRAUD_LIKELIHOOD_LIKELY = 4;
+  FRAUD_LIKELIHOOD_VERY_LIKELY = 5;
+}
+
+message Assessment {
+  DecisionAction decision = 1;
+  repeated ScamTypology scam_typology = 2;
+  RiskPriority risk_priority = 3;
+  FraudLikelihood likelihood = 4;
+  bool degraded = 5;
+}
+
 message MikoDecision {
   // Events
-  string alert_id        = 1; // Unique ID assigned to this specific risk evaluation event
-  string transaction_id  = 2; // The underlying core-banking payment or transfer reference being evaluated
-  string trace_id        = 3; // OpenTelemetry / W3C / Langfuse trace ID for backend microservice debugging
-  string case_id         = 4; // Optional case management ticket ID for the human analyst~ (gonna eat him - by Shiori)
-  string tenant_id       = 5;
-  string payee_iban_hash = 6;
-  string payer_iban_hash = 7;
+  string case_id         = 1; // Optional case management ticket ID for the human analyst~ (gonna eat him - by Shiori)
+  string tenant_id       = 2;
+  string payee_iban_hash = 3;
+  string payer_iban_hash = 4;
 
   // Information about the active AI
-  LLMInfo model_info = 8; // Provider information (e.g. "openai", "anthropic", etc), model name, prompt version, etc
+  LLMInfo model_info = 5; // Provider information (e.g. "openai", "anthropic", etc), model name, prompt version, etc
 
   // Info about the case
-  DecisionAction        decision      = 9; // The decision of the AI (e.g. STEP_UP, HOLD, etc)
-  repeated ScamTypology scam_typology = 10; // The typology of the scam (e.g. ROMANCE, BANK_IMPERSONATION, etc)
-  RiskPriority          risk          = 11; // The risk level of the case
-
-  // The AI explanation and its confidence
-  float  confidence          = 12; // The confidence of the current model
-  string explanation_message = 13; // The explanation text of the AI
+  Assessment assessment = 6; // The AI's assessment of the case
+  string explanation_message = 7; // The explanation text of the AI
 
   // From where the AI retrieved the data
-  repeated string source_of_playbook = 14; // The playbooks from which the model retrieved data (e.g. PLAYBOOK_APP_INV_V3, etc)
-  repeated string extracted_evidence = 15; // The exact pieces of text that were relevant for the AI in this case
+  repeated string source_of_playbook = 8; // The playbooks from which the model retrieved data (e.g. PLAYBOOK_APP_INV_V3, etc)
+  repeated string extracted_evidence = 9; // The exact pieces of text that were relevant for the AI in this case
 
-  repeated string recommendations_for_analyst = 16; // What the AI recommends the analyst to check (e.g. "Conduct out-of-band voice call using registered phone number", etc)
+  repeated string recommendations_for_analyst = 10; // What the AI recommends the analyst to check (e.g. "Conduct out-of-band voice call using registered phone number", etc)
 
   // UTC timestamp when the evaluation was finalized
-  google.protobuf.Timestamp decided_at = 17;
+  google.protobuf.Timestamp decided_at = 11;
 
   // Total execution latency spent processing the RAG pipeline and model inference
-  google.protobuf.Duration processing_duration = 18;
+  google.protobuf.Duration processing_duration = 12;
 }
 
 message YaotoseDecision {
   repeated string           rules      = 1;
   string                    decision   = 2;
-  int64                     amount     = 4;
   google.protobuf.Timestamp decided_at = 3;
+  int64                     amount_euro_minor     = 4;
+
 }
 
 message CasesClosed {
