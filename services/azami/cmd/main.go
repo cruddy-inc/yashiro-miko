@@ -1,36 +1,20 @@
 package cmd
 
 import (
-	"azami/internal/consumer"
-	db "azami/internal/db/sqlc"
-	"azami/internal/decision"
-	"azami/internal/httpa"
+	"azami/app"
 	"context"
 	"fmt"
 	"os"
 	"pkg"
 	"pkg/failure"
 	"pkg/parameter"
-	"time"
 
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
-	"github.com/go-chi/chi/middleware"
-	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
-
-type Azami struct {
-	p *pkg.Options
-}
-
-func NewAzami(p *pkg.Options) *Azami {
-	return &Azami{
-		p: p,
-	}
-}
 
 func main() {
 	ctx := context.Background()
@@ -113,43 +97,11 @@ func main() {
 		panic(fmt.Errorf("failed to create database connection pool: %w", err))
 	}
 
-	a := NewAzami(&pkg.Options{
+	a := app.NewAzami(&pkg.Options{
 		Pool:  pool,
 		Kafka: kafkaClient,
 		Redis: redisClient,
 	})
 
-	os.Exit(a.Run(ctx))
-}
-
-func (a *Azami) Run(ctx context.Context) int {
-
-	queries := db.New(a.p.Pool)
-
-	azami := httpa.New(queries)
-	consumer := consumer.New(a.p.Kafka)
-	decision := decision.New(queries, a.p.Redis)
-
-	go func() {
-		for {
-			err := consumer.CasesClosedPoll()
-			if err != nil {
-				time.Sleep(1 * time.Second)
-				continue
-			}
-		}
-	}()
-
-	r := chi.NewRouter()
-
-	r.Use(middleware.Recoverer)
-	r.Group(func(r chi.Router) {
-		r.Route("/azami", func(r chi.Router) {
-			r.Post("/poll", azami.CasesClosedHandler)
-			r.Post("/approve", decision.Approve)
-			r.Post("/refuse", decision.Refuse)
-		})
-	})
-
-	return 0
+	a.Run(ctx)
 }
