@@ -12,11 +12,21 @@ import (
 )
 
 func ar(t *testing.T) *Service {
-	pool, rdb, _ := testenv.NewEnv(t)
+	t.Helper()
 
-	queries := db.New(pool)
+	env, err := testenv.NewEnv()
+	if err != nil {
+		t.Fatalf("failed to create test environment: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := env.Close(); err != nil {
+			t.Errorf("failed to close test environment: %v", err)
+		}
+	})
 
-	d := New(queries, rdb)
+	queries := db.New(env.Pool)
+
+	d := New(queries, env.Redis)
 	r := chi.NewRouter()
 
 	r.Group(func(r chi.Router) {
@@ -26,7 +36,7 @@ func ar(t *testing.T) *Service {
 		})
 	})
 
-	return NewService(r, pool)
+	return NewService(r, env.Pool)
 }
 
 func TestApprove(t *testing.T) {

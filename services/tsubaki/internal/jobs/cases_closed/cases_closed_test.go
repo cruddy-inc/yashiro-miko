@@ -9,9 +9,19 @@ import (
 )
 
 func cc(t *testing.T) *Service {
-	pool, _, _ := testenv.NewEnv(t)
+	t.Helper()
 
-	return NewService(pool)
+	env, err := testenv.NewEnv()
+	if err != nil {
+		t.Fatalf("failed to create test environment: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := env.Close(); err != nil {
+			t.Errorf("failed to close test environment: %v", err)
+		}
+	})
+
+	return NewService(env.Pool)
 }
 
 func TestWork(t *testing.T) {

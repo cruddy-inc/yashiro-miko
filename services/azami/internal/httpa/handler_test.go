@@ -13,9 +13,17 @@ import (
 func h(t *testing.T) *Service {
 	t.Helper()
 
-	pool, _, _ := testenv.NewEnv(t)
+	env, err := testenv.NewEnv()
+	if err != nil {
+		t.Fatalf("failed to create test environment: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := env.Close(); err != nil {
+			t.Errorf("failed to close test environment: %v", err)
+		}
+	})
 
-	queries := db.New(pool)
+	queries := db.New(env.Pool)
 
 	a := New(queries)
 
@@ -26,7 +34,7 @@ func h(t *testing.T) *Service {
 		})
 	})
 
-	return NewService(pool, r)
+	return NewService(env.Pool, r)
 }
 
 type Payload struct {

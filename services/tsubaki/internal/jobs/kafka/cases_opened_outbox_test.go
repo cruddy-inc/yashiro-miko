@@ -9,11 +9,21 @@ import (
 )
 
 func coo(t *testing.T) *Service {
-	pool, _, kfk := testenv.NewEnv(t)
+	t.Helper()
+
+	env, err := testenv.NewEnv()
+	if err != nil {
+		t.Fatalf("failed to create test environment: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := env.Close(); err != nil {
+			t.Errorf("failed to close test environment: %v", err)
+		}
+	})
 
 	return &Service{
-		Pool:  pool,
-		Kafka: kfk,
+		Pool:  env.Pool,
+		Kafka: env.Kafka,
 	}
 }
 

@@ -15,7 +15,15 @@ import (
 )
 
 func TestRiskContext(t *testing.T) {
-	pool, _, _ := testenv.NewEnv(t)
+	env, err := testenv.NewEnv()
+	if err != nil {
+		t.Fatalf("failed to create test environment: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := env.Close(); err != nil {
+			t.Errorf("failed to close test environment: %v", err)
+		}
+	})
 
 	secretKey := make([]byte, 32)
 	if _, err := rand.Read(secretKey); err != nil {
@@ -23,7 +31,7 @@ func TestRiskContext(t *testing.T) {
 	}
 	secretKeyHex := hex.EncodeToString(secretKey)
 
-	service := NewService(pool, secretKeyHex)
+	service := NewService(env.Pool, secretKeyHex)
 	payeeIban := "RO00" + strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", "")[:16])
 	payerIban := "RO00" + strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", "")[:16])
 
@@ -31,7 +39,7 @@ func TestRiskContext(t *testing.T) {
 	payerCustomerID, _ := service.insertCustomerAndAccount(t, "Test Payer", payerIban)
 	service.insertTransaction(t, payeeAccountID, payerIban, 2)
 
-	_, err := pool.Exec(context.Background(), `
+	_, err = env.Pool.Exec(context.Background(), `
 		INSERT INTO bank.devices (customer_id, device_id, platform, is_trusted)
 		VALUES
 			($1, 'shared-device', 'IOS', TRUE),
@@ -41,7 +49,7 @@ func TestRiskContext(t *testing.T) {
 		t.Fatalf("failed to insert test devices: %v", err)
 	}
 
-	_, err = pool.Exec(context.Background(), `
+	_, err = env.Pool.Exec(context.Background(), `
 		INSERT INTO bank.sessions (
 			customer_id, device_id, channel, ip, ip_country, is_proxy
 		) VALUES
@@ -52,7 +60,7 @@ func TestRiskContext(t *testing.T) {
 		t.Fatalf("failed to insert test sessions: %v", err)
 	}
 
-	_, err = pool.Exec(context.Background(), `
+	_, err = env.Pool.Exec(context.Background(), `
 		INSERT INTO bank.profile_changes (customer_id, field)
 		VALUES ($1, 'PHONE'), ($1, 'EMAIL')
 	`, payeeCustomerID)
@@ -60,7 +68,7 @@ func TestRiskContext(t *testing.T) {
 		t.Fatalf("failed to insert test profile changes: %v", err)
 	}
 
-	_, err = pool.Exec(context.Background(), `
+	_, err = env.Pool.Exec(context.Background(), `
 		INSERT INTO bank.auth_events (customer_id, event_type)
 		VALUES
 			($1, 'LOGIN_FAILED'),
