@@ -12,34 +12,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
-	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 type Payer struct {
 	PayerRawIban    string
 	PayerToken      string
-	PayerGCM        string
-	PayerCustomerId pgtype.UUID
-	PayerAccountId  pgtype.UUID
+	PayerCustomerId *pgtype.UUID
+	PayerAccountId  *pgtype.UUID
 	PayerDeviceId   string
 	PayerSessionId  string
 }
 
 type Payee struct {
-	PayeeRawIban      string
-	PayeeToken        string
-	PayeeGCM          string
-	PayeeCustomerId   pgtype.UUID
-	PayeeAccountId    pgtype.UUID
-	PayeeDeviceId     string
-	PayeeSessionId    string
-	BalanceAfterMinor int64
+	PayeeRawIban    string
+	PayeeToken      string
+	PayeeCustomerId *pgtype.UUID
+	PayeeAccountId  *pgtype.UUID
+	PayeeDeviceId   string
+	PayeeSessionId  string
 }
 
 type Service struct {
 	Pool  *pgxpool.Pool
 	Redis *redis.Client
-	Kafka *kgo.Client
 	Payer *Payer
 	Payee *Payee
 }
@@ -47,15 +42,12 @@ type Service struct {
 func NewService(
 	pool *pgxpool.Pool,
 	redis *redis.Client,
-	kafka *kgo.Client,
 	payer *Payer,
 	payee *Payee,
-
 ) *Service {
 	return &Service{
 		Pool:  pool,
 		Redis: redis,
-		Kafka: kafka,
 		Payer: payer,
 		Payee: payee,
 	}
@@ -86,13 +78,7 @@ func (c *CryptoService) HMAC() string {
 	return crypto.HMAC(secret, c.RawIban)
 }
 
-func (c *CryptoService) aesEnc() string {
-	secret, _ := hex.DecodeString(c.SecretKey)
-	iban, _ := crypto.EncryptVaultIban(secret, c.RawIban)
-	return string(iban)
-}
-
-func (s *Service) insertCustomer(countryMismatch bool) (payerCustomerId *pgtype.UUID, payeeCustomerId *pgtype.UUID) {
+func (s *Service) InsertCustomer(countryMismatch bool) (payerCustomerId *pgtype.UUID, payeeCustomerId *pgtype.UUID) {
 	sqlString := `
 		INSERT INTO bank.customers(
 			customer_type,
@@ -127,7 +113,7 @@ func (s *Service) insertCustomer(countryMismatch bool) (payerCustomerId *pgtype.
 	return payerCustomerId, payeeCustomerId
 }
 
-func (s *Service) insertAccounts(availableBalanceMinor int64) (payerAccountId *pgtype.UUID, payeeAccountId *pgtype.UUID) {
+func (s *Service) InsertAccounts() (payerAccountId *pgtype.UUID, payeeAccountId *pgtype.UUID) {
 	sqlString := `
 		INSERT INTO bank.accounts(
 			customer_id,
@@ -140,28 +126,26 @@ func (s *Service) insertAccounts(availableBalanceMinor int64) (payerAccountId *p
 			$2,
 			'EUR',
 			'CURRENT',
-			$3 
+			50000 
 		) RETURNING account_id;
 	`
 
-	err := s.Pool.QueryRow(context.Background(), sqlString, s.Payer.PayerCustomerId, s.Payer.PayerRawIban, availableBalanceMinor).Scan(&payerAccountId)
+	err := s.Pool.QueryRow(context.Background(), sqlString, s.Payer.PayerCustomerId, s.Payer.PayerRawIban).Scan(&payerAccountId)
 	if err != nil {
 		fmt.Fprintf(os.Stdout, "failed to insert payer account")
 		return nil, nil
 	}
 
-	err = s.Pool.QueryRow(context.Background(), sqlString, s.Payee.PayeeCustomerId, s.Payee.PayeeRawIban, availableBalanceMinor).Scan(&payeeAccountId)
+	err = s.Pool.QueryRow(context.Background(), sqlString, s.Payee.PayeeCustomerId, s.Payee.PayeeRawIban).Scan(&payeeAccountId)
 	if err != nil {
 		fmt.Fprintf(os.Stdout, "failed to insert payee account")
 		return nil, nil
 	}
 
-	s.Payee.BalanceAfterMinor = availableBalanceMinor
-
 	return payerAccountId, payeeAccountId
 }
 
-func (s *Service) insertDevices(deviceId string, sharesDevice bool) (PayerDeviceId string, PayeeDeviceId string) {
+func (s *Service) InsertDevices(deviceId string, sharesDevice bool) (PayerDeviceId string, PayeeDeviceId string) {
 	sqlString := `
 		INSERT INTO bank.devices(
 			customer_id,
@@ -202,7 +186,7 @@ const (
 	MethodPassword  Method = "PASSWORD_2FA"
 )
 
-func (s *Service) insertSessions(isProxy bool, mismatchCountry bool, authMethod Method) (PayerSessionId string, PayeeSessionId string) {
+func (s *Service) InsertSessions(isProxy bool, mismatchCountry bool, authMethod Method) (PayerSessionId string, PayeeSessionId string) {
 	sqlString := `
 		INSERT INTO bank.sessions(
 			customer_id,
@@ -241,7 +225,7 @@ func (s *Service) insertSessions(isProxy bool, mismatchCountry bool, authMethod 
 	return PayerSessionId, PayeeSessionId
 }
 
-func (s *Service) insertAuthEvents(payeeAsPayer bool, failedAttempts int, passwordReset bool) {
+func (s *Service) InsertAuthEvents(payeeAsPayer bool, failedAttempts int, passwordReset bool) {
 	payerDeviceId := s.Payer.PayerDeviceId
 	if payeeAsPayer {
 		payerDeviceId = s.Payee.PayeeDeviceId
@@ -275,7 +259,7 @@ func (s *Service) insertAuthEvents(payeeAsPayer bool, failedAttempts int, passwo
 	}
 }
 
-func (s *Service) insertProfileChanges(emailChanged bool, phoneChanged bool) {
+func (s *Service) InsertProfileChanges(emailChanged bool, phoneChanged bool) {
 	sqlString := `
 		INSERT INTO bank.profile_changes(
 			customer_id,
@@ -310,32 +294,32 @@ const (
 )
 
 // payerPayee overrides sameCounterparty if both are true
-func (s *Service) insertTransaction(amountMinor int64, count int, direction Direction, sameCounterparty bool, payerPayee bool) (ammountMinor int64, err error) {
+func (s *Service) InsertTransaction(amountMinor int64, count int, direction Direction, sameCounterparty bool, payerPayee bool) error {
 	if amountMinor <= 0 {
-		return 0, fmt.Errorf("transaction amount must be positive")
+		return fmt.Errorf("transaction amount must be positive")
 	}
 	if count <= 0 {
-		return 0, fmt.Errorf("transaction count must be positive")
+		return fmt.Errorf("transaction count must be positive")
 	}
 	if direction != DirectionCredit && direction != DirectionDebit {
-		return 0, fmt.Errorf("unsupported transaction direction %q", direction)
+		return fmt.Errorf("unsupported transaction direction %q", direction)
 	}
 
 	ctx := context.Background()
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("begin transaction batch: %w", err)
+		return fmt.Errorf("begin transaction batch: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
-	balance := s.Payee.BalanceAfterMinor
+	var balance int64
 	redisPipe := s.Redis.TxPipeline()
 
 	var counterparty string
 	if sameCounterparty {
 		counterparty, err = randomCounterpartyIBAN()
 		if err != nil {
-			return 0, fmt.Errorf("generate counterparty IBAN: %w", err)
+			return fmt.Errorf("generate counterparty IBAN: %w", err)
 		}
 	}
 	if payerPayee {
@@ -347,7 +331,7 @@ func (s *Service) insertTransaction(amountMinor int64, count int, direction Dire
 			for {
 				counterparty, err = randomCounterpartyIBAN()
 				if err != nil {
-					return 0, fmt.Errorf("generate counterparty IBAN: %w", err)
+					return fmt.Errorf("generate counterparty IBAN: %w", err)
 				}
 			}
 		}
@@ -383,7 +367,7 @@ func (s *Service) insertTransaction(amountMinor int64, count int, direction Dire
 		)
 	`, s.Payee.PayeeAccountId, direction, amountMinor, balance, counterparty)
 		if err != nil {
-			return 0, fmt.Errorf("insert transaction %d: %w", i+1, err)
+			return fmt.Errorf("insert transaction %d: %w", i+1, err)
 		}
 
 		if payerPayee {
@@ -413,7 +397,7 @@ func (s *Service) insertTransaction(amountMinor int64, count int, direction Dire
 				last_transaction = GREATEST(payer_payee.last_transaction, EXCLUDED.last_transaction)
 		`, payerHash, payeeHash, amountMinor, occurredAt)
 			if err != nil {
-				return 0, fmt.Errorf("insert Yaotose payer-payee history %d: %w", i+1, err)
+				return fmt.Errorf("insert Yaotose payer-payee history %d: %w", i+1, err)
 			}
 
 			key := fmt.Sprintf("yaotose:12345:%s:%s:last20", payerHash, payeeHash)
@@ -424,14 +408,14 @@ func (s *Service) insertTransaction(amountMinor int64, count int, direction Dire
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return 0, fmt.Errorf("commit transaction batch: %w", err)
+		return fmt.Errorf("commit transaction batch: %w", err)
 	}
 
 	if _, err := redisPipe.Exec(ctx); err != nil {
-		return 0, fmt.Errorf("insert Yaotose Redis history: %w", err)
+		return fmt.Errorf("insert Yaotose Redis history: %w", err)
 	}
 
-	return balance, nil
+	return nil
 }
 
 func (s *Service) insertBlacklist(message string) error {
