@@ -3,21 +3,17 @@ package consumer
 
 import (
 	db "azami/internal/db/sqlc"
-	"azami/internal/domain"
-	mikov1 "azami/internal/gen/miko/v1"
 	"azami/internal/normalize"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"os/signal"
 	"pkg/errlog"
 	"pkg/failure"
+	azamiv1 "pkg/gen/azami/v1"
+	mikov1 "pkg/gen/miko/v1"
 	"pkg/logger"
-	"strings"
 
-	"github.com/bytedance/sonic"
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel"
 	"google.golang.org/protobuf/proto"
@@ -25,26 +21,22 @@ import (
 
 var (
 	decMap = map[string]int{
-		"UNSPECIFIED":         0,
-		"PASS":                1,
-		"STEP_UP":             2,
-		"HOLD":                3,
-		"BLOCK":               4,
-		"ESCALATE_TO_ANALYST": 5,
+		"DECISION_ACTION_UNSPECIFIED": 0,
+		"ABSTAIN":                     1,
+		"PASS":                        2,
+		"STEP_UP":                     3,
+		"HOLD":                        4,
+		"BLOCK":                       5,
 	}
 
-	decList = []string{"UNSPECIFIED", "PASS", "STEP_UP", "HOLD", "BLOCK", "ESCALATE_TO_ANALYST"}
+	decList = []string{"UNSPECIFIED", "ABSTAIN", "PASS", "STEP_UP", "HOLD", "BLOCK"}
 )
 
-func (c *Consumer) CasesClosedPoll() (err error) {
+func (c *Consumer) CasesClosedPoll(ctx context.Context) (err error) {
 	tracer := otel.Tracer("azami/internal/consumer")
 
-	ctx := context.Background()
 	log := slog.With(slog.String("op", "cases_closed_poll"))
 	ctx = logger.SetLogger(ctx, log)
-
-	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt)
-	defer cancel()
 
 	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.start")
 	defer rootSpan.End()
@@ -72,6 +64,7 @@ func (c *Consumer) CasesClosedPoll() (err error) {
 		}
 
 		records := fetches.Records()
+
 		for i := 0; i < len(records); i++ {
 			record := records[i]
 
@@ -103,7 +96,7 @@ func (c *Consumer) CasesClosedPoll() (err error) {
 					rules = append(rules, "NOT_DEFINED")
 				}
 
-				m := decMap[strings.TrimPrefix(miko.Decision.String(), "DECISION_ACTION_")]
+				m := decMap[miko.Assessment.Decision.String()]
 				y := decMap[yaotose.Decision]
 
 				finalDecision := decList[m]
@@ -111,43 +104,53 @@ func (c *Consumer) CasesClosedPoll() (err error) {
 					finalDecision = decList[y]
 				}
 
-				cleanTypologies := make([]string, 0, len(miko.ScamTypology))
-				for _, typ := range miko.ScamTypology {
-					cleanTypologies = append(cleanTypologies, strings.TrimPrefix(typ.String(), "SCAM_TYPOLOGY_"))
+				cleanScamTypology := make([]string, len(miko.Assessment.ScamTypology))
+				for _, t := range miko.Assessment.ScamTypology {
+					cleanScamTypology = append(cleanScamTypology, t.String())
 				}
 
-				kafkaPayload := &domain.AnalystCaseResponse{
+				kafkaPayload := &azamiv1.AnalystCaseResponse{
 					Status: "OPEN",
-					General: domain.GeneralSection{
-						CaseID:        miko.CaseId,
-						AlertID:       miko.AlertId,
-						TransactionID: miko.TransactionId,
+					General: &azamiv1.GeneralSection{
+						CaseId:        miko.CaseId,
+						TenantId:      miko.TenantId,
+						PayerIbanHash: miko.PayerIbanHash,
+						PayeeIbanHash: miko.PayeeIbanHash,
 						FinalDecision: finalDecision,
-						Risk:          strings.TrimPrefix(miko.Risk.String(), "RISK_PRIORITY_"),
+						Risk:          miko.Assessment.RiskPriority.String(),
 						DecidedAt:     "NOT_DECIDED",
 					},
-					Miko: domain.MikoSection{
-						Decision:        strings.TrimPrefix(miko.Decision.String(), "DECISION_ACTION_"),
-						ScamTypologies:  cleanTypologies,
-						Confidence:      miko.Confidence,
-						Explanation:     miko.ExplanationMessage,
-						Evidence:        miko.ExtractedEvidence,
-						Playbooks:       miko.SourceOfPlaybook,
-						Recommendations: miko.RecommendationsForAnalyst,
-						DecidedAt:       miko.DecidedAt.String(),
+					Miko: &azamiv1.MikoSection{
+						Degraded: miko.Assessment.Degraded,
+						Decision: miko.Assessment.Decision.String(),
+						ModelInfo: &azamiv1.LLMInfo{
+							Provider:      miko.ModelInfo.Provider,
+							Model:         miko.ModelInfo.Model,
+							ModelVersion:  miko.ModelInfo.ModelVersion,
+							PromptVersion: miko.ModelInfo.PromptVersion,
+						},
+						ScamTypologies:     cleanScamTypology,
+						FraudLikelihood:    miko.Assessment.Likelihood.String(),
+						Explanation:        miko.ExplanationMessage,
+						Evidence:           miko.ExtractedEvidence,
+						Playbooks:          miko.SourceOfPlaybook,
+						Recommendations:    miko.RecommendationsForAnalyst,
+						DecidedAt:          miko.DecidedAt.String(),
+						ProcessingDuration: miko.ProcessingDuration,
 					},
-					Yaotose: domain.YaotoseSection{
-						Decision:       yaotose.Decision,
-						TriggeredRules: rules,
-						DecidedAt:      yaotose.DecidedAt.String(),
+					Yaotose: &azamiv1.YaotoseSection{
+						Decision:        yaotose.Decision,
+						TriggeredRules:  rules,
+						AmountEuroMinor: yaotose.AmountEuroMinor,
+						DecidedAt:       yaotose.DecidedAt.String(),
 					},
 				}
 
 				var kafkaPayloadByte []byte
-				kafkaPayloadByte, recordError = sonic.Marshal(&kafkaPayload)
+				kafkaPayloadByte, recordError = proto.Marshal(kafkaPayload)
 				if recordError != nil {
-					recordError = failure.Wrap("azami.json.record.value.marshal", recordError)
-					errlog.Json(kafkaInsertCtx, nil, "record_value_marshal", recordError)
+					recordError = failure.Wrap("azami.protobuf.record.value.marshal", recordError)
+					errlog.Protobuf(kafkaInsertCtx, nil, "record_value_marshal", recordError)
 					return
 				}
 

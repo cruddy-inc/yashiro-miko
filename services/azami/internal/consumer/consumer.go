@@ -11,8 +11,9 @@ type Consumer struct {
 	Queries     *db.Queries
 }
 
-func New(kafkaClient *kgo.Client) *Consumer {
+func New(kafkaClient *kgo.Client, queries *db.Queries) *Consumer {
 	return &Consumer{
 		KafkaClient: kafkaClient,
+		Queries:     queries,
 	}
 }
