@@ -12,7 +12,7 @@ import (
 const finalizeCasesClosed = `-- name: FinalizeCasesClosed :exec
 UPDATE azami.cases_closed
 SET status = 'CLOSED'
-WHERE case_id = $1 AND status = 'PENDING'
+WHERE case_id = $1 AND status = 'OPEN'
 `
 
 func (q *Queries) FinalizeCasesClosed(ctx context.Context, caseID string) error {
@@ -53,7 +53,7 @@ SELECT
     payload,
     status
 FROM azami.cases_closed
-WHERE status = 'PENDING' AND created_at >= NOW() - interval '3 days'
+WHERE status = 'OPEN' AND created_at >= NOW() - interval '3 days'
 `
 
 type GetUpdatedCasesClosedRow struct {
@@ -96,7 +96,7 @@ INSERT INTO azami.cases_closed (
     $2::text,
     $3::text,
     $4::text,
-    $5::jsonb,
+    $5::bytea,
     $6::text,
     CURRENT_TIMESTAMP
 ) ON CONFLICT (case_id) DO NOTHING

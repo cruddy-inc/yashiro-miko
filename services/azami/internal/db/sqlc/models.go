@@ -33,6 +33,8 @@ type YaotoseCasesOpened struct {
 	KafkaCase   []byte
 	Payload     []byte
 	Status      string
+	RetryCount  int32
+	Timeout     int64
 	CreatedAt   int64
 	PublishedAt *int64
 }

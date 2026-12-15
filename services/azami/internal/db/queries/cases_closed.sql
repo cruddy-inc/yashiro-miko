@@ -12,7 +12,7 @@ INSERT INTO azami.cases_closed (
     sqlc.arg('tenant_id')::text,
     sqlc.arg('payer_iban_hash')::text,
     sqlc.arg('payee_iban_hash')::text,
-    sqlc.arg('payload')::jsonb,
+    sqlc.arg('payload')::bytea,
     sqlc.arg('status')::text,
     CURRENT_TIMESTAMP
 ) ON CONFLICT (case_id) DO NOTHING;
@@ -28,12 +28,12 @@ SELECT
     payload,
     status
 FROM azami.cases_closed
-WHERE status = 'PENDING' AND created_at >= NOW() - interval '3 days';
+WHERE status = 'OPEN' AND created_at >= NOW() - interval '3 days';
 
 -- name: FinalizeCasesClosed :exec
 UPDATE azami.cases_closed
 SET status = 'CLOSED'
-WHERE case_id = sqlc.arg('case_id') AND status = 'PENDING';
+WHERE case_id = sqlc.arg('case_id') AND status = 'OPEN';
 
 -- name: GetFinalizedCasesClosed :one
 SELECT payload, tenant_id, payer_iban_hash, payee_iban_hash, amount
