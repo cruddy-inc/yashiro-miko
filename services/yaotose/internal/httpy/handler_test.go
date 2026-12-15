@@ -27,7 +27,7 @@ func h(t *testing.T) *Service {
 	})
 
 	queries := db.New(env.Pool)
-	engine, err := rules.NewEngine()
+	engine, err := rules.NewEngine("yaotose_test")
 	if err != nil {
 		t.Fatalf("failed to create go-cel engine: %v", err)
 	}
@@ -44,7 +44,7 @@ func h(t *testing.T) *Service {
 			Rate: map[string]float64{
 				"EUR": 1.0,
 			},
-			UpdatedAt: time.Now(),
+			UpdatedAt: time.Now().String(),
 		}
 	}))
 

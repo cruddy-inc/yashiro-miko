@@ -2,6 +2,7 @@ package httpy
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"log/slog"
@@ -9,13 +10,13 @@ import (
 	"pkg/crypto"
 	"pkg/errlog"
 	"pkg/failure"
+	yaotosev1 "pkg/gen/yaotose/v1"
 	"pkg/logger"
 	"strconv"
 	"strings"
 	"time"
 	db "yaotose/internal/db/sqlc"
 	"yaotose/internal/domain"
-	yaotosev1 "yaotose/internal/gen/yaotose/v1"
 	"yaotose/internal/normalize"
 
 	"github.com/bytedance/sonic"
@@ -45,6 +46,15 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "transaction.data.normalize")
+	defer normalizeSpan.End()
+	payeeNormalized, err := normalize.NormalizeIBAN(req.PayeeIban)
+	if err != nil {
+		err = failure.Wrap("yaotose.http.payee.iban.normalize", err)
+		errlog.Resource(normalizeCtx, w, "payee_iban_normalize", failure.InvalidError, err)
+		return
+	}
+
 	tx, err := y.Pool.Begin(rootCtx)
 	if err != nil {
 		err = failure.Wrap("yaotose.database.transaction.begin", err)
@@ -54,15 +64,6 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 
 	queries := y.Queries.WithTx(tx)
 	defer tx.Rollback(rootCtx)
-
-	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "transaction.data.normalize")
-	defer normalizeSpan.End()
-	payeeNormalized, err := normalize.NormalizeIBAN(req.PayeeIban)
-	if err != nil {
-		err = failure.Wrap("yaotose.http.payee.iban.normalize", err)
-		errlog.Resource(normalizeCtx, w, "payee_iban_normalize", failure.InvalidError, err)
-		return
-	}
 
 	secretKey := y.SecretKey.Load()
 	if secretKey == nil {
@@ -116,8 +117,11 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 	// payee is blacklisted
 	case err == nil:
 		err := failure.Forbidden("transaction", "payee is blacklisted")
-		err = failure.Wrap("yaotose.transaction.payee.blacklist.check", err)
-		errlog.Resource(blacklistCtx, w, "payee_blacklist_check", failure.ForbiddenError, err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		sonic.ConfigStd.NewEncoder(w).Encode(map[string]error{
+			"message": err,
+		})
 		return
 	// Redis might be down, fallback to postgres
 	default:
@@ -135,8 +139,11 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		}
 		if exists {
 			err := failure.Forbidden("transaction", "payee is blacklisted")
-			err = failure.Wrap("yaotose.transaction.payee.blacklist.check", err)
-			errlog.Resource(blacklistCtx, w, "payee_blacklist_check", failure.ForbiddenError, err)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			sonic.ConfigStd.NewEncoder(w).Encode(map[string]error{
+				"message": err,
+			})
 			return
 		}
 		// Nothing matches, payee is not blacklisted
@@ -339,8 +346,8 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	payerS := string(sT)
-	payeeS := string(rT)
+	payerS := base64.StdEncoding.EncodeToString(sT)
+	payeeS := base64.StdEncoding.EncodeToString(rT)
 
 	caseId := uuid.Must(uuid.NewV7()).String()
 	caseForm := fmt.Sprintf("case.%s.%s.%s", req.TenantID, payerS, payeeS)
