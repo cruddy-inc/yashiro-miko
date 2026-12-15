@@ -5,9 +5,11 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/signal"
 	"pkg"
 	"pkg/failure"
 	"pkg/parameter"
+	"syscall"
 
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
@@ -17,7 +19,8 @@ import (
 )
 
 func main() {
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
 	awsConf, err := config.LoadDefaultConfig(ctx)
 	if err != nil {
@@ -74,6 +77,8 @@ func main() {
 	kafkaClient, err := kgo.NewClient(
 		kgo.DisableAutoCommit(),
 		kgo.SeedBrokers(kafkaAddr),
+		kgo.ConsumerGroup("azami"),
+		kgo.ConsumeTopics("cases.closed"),
 	)
 	if err != nil {
 		err = failure.Wrap("azami.kafka.client.create", err)
