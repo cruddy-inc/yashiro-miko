@@ -17,6 +17,7 @@ import (
 type Payer struct {
 	PayerRawIban    string
 	PayerToken      string
+	PayerGCM        string
 	PayerCustomerId *pgtype.UUID
 	PayerAccountId  *pgtype.UUID
 	PayerDeviceId   string
@@ -26,6 +27,7 @@ type Payer struct {
 type Payee struct {
 	PayeeRawIban    string
 	PayeeToken      string
+	PayeeGCM        string
 	PayeeCustomerId *pgtype.UUID
 	PayeeAccountId  *pgtype.UUID
 	PayeeDeviceId   string
@@ -155,11 +157,11 @@ func (s *Service) InsertDevices(deviceId string, sharesDevice bool) (PayerDevice
 			$1,
 			$2,
 			'ANDROID' 
-		);
+		) RETURNING device_id;
 	`
 
 	payeeDeviceId := deviceId
-	if sharesDevice {
+	if !sharesDevice {
 		payeeDeviceId = deviceId + "_super_cute_fish"
 	}
 
@@ -193,7 +195,7 @@ func (s *Service) InsertSessions(isProxy bool, mismatchCountry bool, authMethod 
 			device_id,
 			channel,
 			ip_country,
-			ip_proxy,
+			is_proxy,
 			auth_method
 		) VALUES (
 			$1,
@@ -232,8 +234,7 @@ func (s *Service) InsertAuthEvents(payeeAsPayer bool, failedAttempts int, passwo
 	}
 
 	event := "LOGIN_FAILED"
-	if passwordReset && failedAttempts == 0 {
-		failedAttempts = 1
+	if passwordReset {
 		event = "PASSWORD_RESET"
 	}
 
@@ -327,12 +328,10 @@ func (s *Service) InsertTransaction(amountMinor int64, count int, direction Dire
 	}
 
 	for i := 0; i < count; i++ {
-		if !sameCounterparty {
-			for {
-				counterparty, err = randomCounterpartyIBAN()
-				if err != nil {
-					return fmt.Errorf("generate counterparty IBAN: %w", err)
-				}
+		if !sameCounterparty && !payerPayee {
+			counterparty, err = randomCounterpartyIBAN()
+			if err != nil {
+				return fmt.Errorf("generate counterparty IBAN: %w", err)
 			}
 		}
 
@@ -373,7 +372,7 @@ func (s *Service) InsertTransaction(amountMinor int64, count int, direction Dire
 		if payerPayee {
 			payerHash, payeeHash := s.Payer.PayerToken, s.Payee.PayeeToken
 			if direction == DirectionDebit {
-				payerHash, payeeHash = s.Payee.PayeeToken, counterparty
+				payerHash, payeeHash = s.Payee.PayeeToken, s.Payer.PayerToken
 			}
 			occurredAt := time.Now().Unix()
 
@@ -387,7 +386,7 @@ func (s *Service) InsertTransaction(amountMinor int64, count int, direction Dire
 				max_amount,
 				first_transaction,
 				last_transaction
-			) VALUES ("12345", $2, $3, $4, $4, $4, $5, $5)
+			) VALUES ('12345', $1, $2, $3, $3, $3, $4, $4)
 			ON CONFLICT (tenant_id, payer_hash, payee_hash) DO UPDATE SET
 				n_payments = payer_payee.n_payments + 1,
 				total_amount = payer_payee.total_amount + EXCLUDED.total_amount,
@@ -430,7 +429,7 @@ func (s *Service) insertBlacklist(message string) error {
 			iban_hash,
 			ai_message,
 			expires_at
-		) VALUES ("12345", $2, $3, $4)
+		) VALUES ('12345', $1, $2, $3)
 		ON CONFLICT (tenant_id, iban_hash) DO UPDATE SET
 			ai_message = EXCLUDED.ai_message,
 			expires_at = GREATEST(
@@ -449,16 +448,16 @@ func (s *Service) insertBlacklist(message string) error {
 
 func randomCounterpartyIBAN() (string, error) {
 	const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	random := make([]byte, 25)
-	if _, err := rand.Read(random); err != nil {
+	raw := make([]byte, 25)
+	if _, err := rand.Read(raw); err != nil {
 		return "", err
 	}
-	for i := range random {
+	for i := range raw {
 		if i < 2 {
-			random[i] = '0' + random[i]%10
+			raw[i] = '0' + raw[i]%10
 		} else {
-			random[i] = alphabet[int(random[i])%len(alphabet)]
+			raw[i] = alphabet[int(raw[i])%len(alphabet)]
 		}
 	}
-	return "IT" + string(random), nil
+	return "IT" + string(raw), nil
 }
