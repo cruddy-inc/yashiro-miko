@@ -9,7 +9,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/kafka"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
+	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
@@ -35,6 +37,8 @@ func (w *WithService) Main(m *testing.M) {
 
 var (
 	pgc         *postgres.PostgresContainer
+	redc        *tcredis.RedisContainer
+	kfkc        *kafka.KafkaContainer
 	redisUrl    *string
 	kafkaBroker []string
 	databaseUrl string
@@ -75,11 +79,6 @@ func (w *WithService) TestEnv(m *testing.M) int {
 			fmt.Fprintf(os.Stderr, "failed to parse create connection pool: %v", err)
 			return 1
 		}
-
-		if err := pg.Snapshot(ctx); err != nil {
-			fmt.Fprintf(os.Stderr, "failed to run database snapshot: %v", err)
-			return 1
-		}
 	}
 
 	if w.WithRiver {
@@ -90,17 +89,27 @@ func (w *WithService) TestEnv(m *testing.M) int {
 		}
 	}
 
+	if pool != nil {
+		pool.Close()
+	}
+
+	if w.WithPostgres {
+		if err := pgc.Snapshot(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "failed to run database snapshot: %v", err)
+			return 1
+		}
+	}
+
 	if w.WithRedis {
-		redc, err := RunRedis(ctx)
+		red, err := RunRedis(ctx)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "failed to run redis container: %v", err)
 			return 1
 		}
-		defer func() {
-			_ = testcontainers.TerminateContainer(redc)
-		}()
 
-		redUrl, err := redc.ConnectionString(ctx)
+		redc = red
+
+		redUrl, err := red.ConnectionString(ctx)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "failed to fetch redis URL: %v", err)
 			return 1
@@ -114,9 +123,8 @@ func (w *WithService) TestEnv(m *testing.M) int {
 			fmt.Fprintf(os.Stderr, "failed to run kafka container: %v", err)
 			return 1
 		}
-		defer func() {
-			_ = testcontainers.TerminateContainer(kafc)
-		}()
+
+		kfkc = kafc
 
 		kafkaBroker, err = kafc.Brokers(ctx)
 		if err != nil {
@@ -158,6 +166,18 @@ func (e *Env) Close() error {
 	return err
 }
 
+func (WithService) Shutdown() {
+	if kfkc != nil {
+		_ = testcontainers.TerminateContainer(kfkc)
+	}
+	if redc != nil {
+		_ = testcontainers.TerminateContainer(redc)
+	}
+	if pgc != nil {
+		_ = testcontainers.TerminateContainer(pgc)
+	}
+}
+
 func NewEnv() (env *Env, err error) {
 	ctx := context.Background()
 
@@ -191,7 +211,12 @@ func NewEnv() (env *Env, err error) {
 	var kfk *kgo.Client
 	if len(kafkaBroker) > 0 {
 		var err error
-		kfk, err = kgo.NewClient(kgo.SeedBrokers(kafkaBroker...))
+		kfk, err = kgo.NewClient(
+			kgo.SeedBrokers(kafkaBroker...),
+			kgo.DisableAutoCommit(),
+			kgo.ConsumerGroup("azami"),
+			kgo.ConsumeTopics("cases.closed"),
+		)
 		if err != nil {
 			return nil, fmt.Errorf("testenv: failed to create kafka client: %v", err)
 		}
