@@ -2,14 +2,13 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
-	"os"
-	"os/signal"
 	"pkg"
 	"pkg/failure"
 	"pkg/intercept"
-	"syscall"
+	"sync"
 	"time"
 	"tsubaki/domain"
 	db "tsubaki/internal/db/sqlc"
@@ -121,14 +120,26 @@ func (t *Tsubaki) Run(ctx context.Context) {
 		panic(fmt.Errorf("failed to create River client: %w", err))
 	}
 
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-
 	err = riverClient.Start(ctx)
 	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
 		err = failure.Wrap("tsubaki.river.client.start", err)
 		panic(fmt.Errorf("failed to start River client: %w", err))
 	}
+
+	var wg sync.WaitGroup
+
+	defer func() {
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stopCancel()
+		wg.Wait()
+		if err := riverClient.Stop(stopCtx); err != nil {
+			err = failure.Wrap("tsubaki.river.client.stop", err)
+			panic(fmt.Errorf("failed to stop River client: %w", err))
+		}
+	}()
 
 	// FIND REFERENCE AT: https://grpc.io/docs/languages/go/basics/#starting-the-server
 	lis, err := net.Listen("tcp", t.sub.GrpcAddr)
@@ -141,20 +152,25 @@ func (t *Tsubaki) Run(ctx context.Context) {
 	grpcServer := grpc.NewServer()
 	pb.RegisterRiskContextServiceServer(grpcServer, handler)
 
+	grpcServerErr := make(chan error, 1)
+
+	wg.Add(1)
 	go func() {
-		if err := grpcServer.Serve(lis); err != nil {
-			err = failure.Wrap("tsubaki.grpc.server.serve", err)
-			panic(fmt.Errorf("failed to serve gRPC: %w", err))
+		defer wg.Done()
+		if err := grpcServer.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+			grpcServerErr <- err
+			return
 		}
 	}()
 
-	<-ctx.Done()
-
-	defer func() {
-		err := riverClient.Stop(ctx)
-		if err != nil {
-			err = failure.Wrap("tsubaki.river.client.stop", err)
-			panic(fmt.Errorf("failed to stop River client: %w", err))
-		}
-	}()
+	select {
+	case <-ctx.Done():
+		grpcServer.GracefulStop()
+		wg.Wait()
+		return
+	case err := <-grpcServerErr:
+		wg.Wait()
+		err = failure.Wrap("tsubaki.grpc.server.serve", err)
+		panic(fmt.Errorf("failed to serve gRPC: %w", err))
+	}
 }
