@@ -9,7 +9,7 @@ import (
 )
 
 func TestEvaluate(t *testing.T) {
-	e, err := NewEngine()
+	e, err := NewEngine("yaotose_test")
 	if err != nil {
 		t.Fatalf("Failed to fetch engine: %v", err)
 	}

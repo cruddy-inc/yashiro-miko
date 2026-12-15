@@ -8,7 +8,7 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
-func NewEngine() (*Engine, error) {
+func NewEngine(path string) (*Engine, error) {
 	e, err := cel.NewEnv(
 		cel.Variable("remote_access_detected", cel.BoolType),
 		cel.Variable("active_phone_call", cel.BoolType),
@@ -30,12 +30,15 @@ func NewEngine() (*Engine, error) {
 		return nil, err
 	}
 
-	fc, err := os.ReadFile("rules.yaml")
-	if err != nil {
+	var fc []byte
+
+	switch path {
+	case "yaotose":
+		fc, err = os.ReadFile("rules.yaml")
+	case "yaotose_test":
 		fc, err = os.ReadFile("../rules/rules.yaml")
-		if err != nil {
-			return nil, err
-		}
+	case "oumi":
+		fc, err = os.ReadFile("../../../yaotose/internal/rules/rules.yaml")
 	}
 
 	var con Rules
