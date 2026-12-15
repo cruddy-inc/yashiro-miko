@@ -2,19 +2,19 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"pkg"
 	"pkg/failure"
 	"pkg/intercept"
-	"sync"
 	"tsubaki/domain"
 	db "yaotose/internal/db/sqlc"
 	"yaotose/internal/httpy"
 	"yaotose/internal/rules"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/sync/errgroup"
 )
 
 type SubDependencies struct {
@@ -72,33 +72,23 @@ func (y *Yaotose) Run(ctx context.Context) {
 		})
 	})
 
-	var wg sync.WaitGroup
-
-	runCtx, runCancel := context.WithCancel(ctx)
-	defer runCancel()
-
-	serverErr := make(chan error, 1)
 	server := http.Server{Addr: ":8080", Handler: r}
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		serverErr <- server.ListenAndServe()
-	}()
+	g, errCtx := errgroup.WithContext(ctx)
+	g.SetLimit(1)
 
-	select {
-	case err := <-serverErr:
-		runCancel()
-		wg.Wait()
-		err = failure.Wrap("yaotose.http.listen.serve", err)
-		panic(fmt.Errorf("failed to serve server: %v", err))
-	case <-runCtx.Done():
-		err := server.Close()
-		wg.Wait()
-		if err != nil {
-			err = failure.Wrap("yaotose.http.server.close", err)
-			panic(fmt.Errorf("failed to close server: %w", err))
+	g.Go(func() error {
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return failure.Wrap("yaotose.http.listen.serve: %v", err)
 		}
-		fmt.Fprintln(os.Stdout, "Server successfully closed")
+		return nil
+	})
+
+	<-errCtx.Done()
+
+	err = server.Close()
+	if err != nil {
+		err = failure.Wrap("yaotose.http.server.close", err)
+		panic(fmt.Errorf("failed to close server: %w", err))
 	}
 }
