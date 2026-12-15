@@ -11,11 +11,11 @@ import (
 	"os"
 	"pkg"
 	"pkg/failure"
-	"sync"
 	"time"
 
 	"github.com/go-chi/chi/middleware"
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/sync/errgroup"
 )
 
 type Azami struct {
@@ -49,10 +49,8 @@ func (a *Azami) Run(ctx context.Context) {
 	consumer := consumer.New(a.p.Kafka, queries)
 	decision := decision.New(queries, a.p.Redis)
 
-	runCtx, runCancel := context.WithCancel(ctx)
-	defer runCancel()
-
-	var wg sync.WaitGroup
+	g, errCtx := errgroup.WithContext(ctx)
+	g.SetLimit(2)
 
 	r := chi.NewRouter()
 
@@ -65,45 +63,37 @@ func (a *Azami) Run(ctx context.Context) {
 		})
 	})
 
-	serverErr := make(chan error, 1)
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
+	g.Go(func() error {
 		for {
-			if err := consumer.CasesClosedPoll(runCtx); err != nil && runCtx.Err() == nil {
+			if err := consumer.CasesClosedPoll(errCtx); err != nil && errCtx.Err() == nil {
 				fmt.Fprintf(os.Stderr, "azami cases-closed consumer failed: %v\n", err)
 			}
 			tick := time.NewTimer(500 * time.Millisecond)
 			select {
-			case <-runCtx.Done():
+			case <-errCtx.Done():
 				tick.Stop()
-				return
+				return nil
 			case <-tick.C:
 			}
 			continue
 		}
-	}()
+	})
 
-	server := &http.Server{Addr: ":8081", Handler: r}
+	server := http.Server{Addr: ":8081", Handler: r}
 
-	go func() {
-		defer wg.Done()
-		serverErr <- server.ListenAndServe()
-	}()
-
-	select {
-	case err := <-serverErr:
-		runCancel()
-		wg.Wait()
-		err = failure.Wrap("azami.http.listen.serve", err)
-		panic(fmt.Errorf("failed to serve server: %w", err))
-	case <-runCtx.Done():
-		err := server.Close()
-		wg.Wait()
-		if err != nil {
-			err = failure.Wrap("azami.http.server.close", err)
-			panic(fmt.Errorf("failed to close server: %w", err))
+	g.Go(func() error {
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			return failure.Wrap("azami.http.listen.serve", err)
 		}
-		fmt.Fprintln(os.Stdout, "Server successfully closed")
+		return nil
+	})
+	<-errCtx.Done()
+	if err := server.Close(); err != nil {
+		err = failure.Wrap("azami.http.server.close", err)
+		panic(fmt.Errorf("failed to close azami server: %w", err))
+	}
+
+	if err := g.Wait(); err != nil {
+		panic(err)
 	}
 }
