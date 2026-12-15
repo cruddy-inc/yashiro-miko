@@ -9,7 +9,6 @@ import (
 	"pkg/failure"
 	"pkg/intercept"
 	"pkg/logger"
-	"time"
 	"tsubaki/domain"
 
 	"github.com/bytedance/sonic"
@@ -61,29 +60,15 @@ func (c *CurrencyTrackWorker) Work(ctx context.Context, job *river.Job[CurrencyT
 		return err
 	}
 
-	insertCtx, insertSpan := tracer.Start(rootCtx, "currency.rates.parse")
-	defer insertSpan.End()
-	var t string
-	if len(raw) > 0 {
-		t = raw[0].Date
-	}
-
 	rates := make(map[string]float64, len(raw)+1)
 	for _, item := range raw {
 		rates[item.Quote] = item.Rate
 	}
 
-	ti, err := time.Parse("2006-01-02", t)
-	if err != nil {
-		err = failure.Wrap("tsubaki.currency.tracker.time.parse", err)
-		errlog.Resource(insertCtx, nil, "tracker_time_parse", failure.MalformedError, err)
-		return err
-	}
-
 	c.Rates.Store(
 		&domain.Currency{
 			Rate:      rates,
-			UpdatedAt: ti,
+			UpdatedAt: raw[0].Date,
 		},
 	)
 

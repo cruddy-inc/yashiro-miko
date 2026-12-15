@@ -2,7 +2,6 @@ package domain
 
 import (
 	"sync/atomic"
-	"time"
 )
 
 type FrankfurterRate struct {
@@ -14,7 +13,7 @@ type FrankfurterRate struct {
 
 type Currency struct {
 	Rate      map[string]float64
-	UpdatedAt time.Time
+	UpdatedAt string
 }
 
 type CurrencyStore struct {

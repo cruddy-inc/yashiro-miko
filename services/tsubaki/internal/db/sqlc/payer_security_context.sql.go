@@ -92,8 +92,8 @@ type GetPayerSecurityContextRow struct {
 	PasswordReset      bool
 }
 
-func (q *Queries) GetPayerSecurityContext(ctx context.Context, payeeIban string) (GetPayerSecurityContextRow, error) {
-	row := q.db.QueryRow(ctx, getPayerSecurityContext, payeeIban)
+func (q *Queries) GetPayerSecurityContext(ctx context.Context, payerIban string) (GetPayerSecurityContextRow, error) {
+	row := q.db.QueryRow(ctx, getPayerSecurityContext, payerIban)
 	var i GetPayerSecurityContextRow
 	err := row.Scan(
 		&i.IsTrusted,

@@ -54,7 +54,7 @@ func TestAmountToEurCent(t *testing.T) {
 				"UAH": 0.020,
 				"USD": 0.92,
 			},
-			UpdatedAt: time.Now(),
+			UpdatedAt: time.Now().String(),
 		}
 	}))
 
