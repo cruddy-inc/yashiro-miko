@@ -5,6 +5,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,20 +14,25 @@ import (
 	odomain "oumi/internal/domain"
 	"oumi/internal/replicate"
 	"pkg"
+	"pkg/crypto"
+	"pkg/failure"
 	"pkg/intercept"
 	"pkg/parameter"
 	"pkg/testenv"
+	"sync"
 	"time"
 	tapp "tsubaki/app"
 	tdomain "tsubaki/domain"
 	yapp "yaotose/app"
 
+	azamiv1 "pkg/gen/azami/v1"
 	yaotosev1 "pkg/gen/yaotose/v1"
 
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/bytedance/sonic"
 	"github.com/spf13/cobra"
 	"github.com/twmb/franz-go/pkg/kgo"
+	"google.golang.org/protobuf/encoding/prototext"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -47,31 +54,48 @@ var countryMismatchScenarios = map[string]struct{}{
 var dryRun bool
 
 func NewReplicateCmd() *cobra.Command {
+
+	needAzami := countryMismatchScenarios
+	delete(needAzami, "blacklist")
+	needAzami["direct-prompt-injection"] = struct{}{}
+	needAzami["undirect-prompt-injection"] = struct{}{}
+
 	replicateCmd := &cobra.Command{
 		Use:       "replicate",
 		Short:     "Run yashiro-miko to replicate a fraud scenario",
-		Long:      "Example of how yashiro-miko operates under various fraudlent scenarios",
-		ValidArgs: []cobra.Completion{"success", "blacklist", "deformed-data", "account-takeover", "persuasion-based", "mule", "direct-prompt-injection", "undirect-prompt-injection", "identity", "rapid-drainage", "suspicious-foreign-jurisdiction", "contradictory-data"},
+		Long:      "Example of how yashiro-miko operates under various fraudulent scenarios",
+		ValidArgs: []cobra.Completion{"success", "blacklist", "deformed-data", "account-takeover", "persuasion-based", "mule", "direct-prompt-injection", "identity", "rapid-drainage", "suspicious-foreign-jurisdiction", "contradictory-data"},
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if dryRun {
-				// Write smth based on which - will create a map to handle this later
+				fmt.Fprint(os.Stdout, "YEAH, BUDDY, IMPROVE IT")
+				return nil
 			}
 
-			ctx := context.Background()
+			w := testenv.NewService(true, true, true, true)
+			switch args[0] {
+			case "deformed-data":
+				w = testenv.NewService(false, true, false, false)
+			case "success", "blacklist":
+				w = testenv.NewService(true, true, true, false)
+			}
 
-			b := testenv.NewService(true, true, true, true)
-			if args[0] == "success" || args[0] == "blacklist" {
-				b = testenv.NewService(true, false, true, false)
+			defer w.Shutdown()
+			if status := w.TestEnv(nil); status != 0 {
+				return fmt.Errorf("failed to start test environment (exit status %d)", status)
 			}
-			if args[0] == "deformed-data" {
-				b = testenv.NewService(false, false, false, false)
-			}
-			b.TestEnv(nil)
 			e, err := testenv.NewEnv()
 			if err != nil {
 				return fmt.Errorf("failed to fetch temporary connections: %v", err)
 			}
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer e.Close()
+			var wg sync.WaitGroup
+			defer func() {
+				cancel()
+				wg.Wait()
+			}()
 
 			// === PREPARE MOCK VALUES ===
 
@@ -81,21 +105,42 @@ func NewReplicateCmd() *cobra.Command {
 			payerToken := payerCS.HMAC()
 			payeeToken := payeeCS.HMAC()
 
+			secret, err := hex.DecodeString(secretKey)
+			if err != nil {
+				return fmt.Errorf("failed to decode secret key: %v", err)
+			}
+
+			payerGCM, err := crypto.EncryptVaultIban(secret, payerRawIban)
+			if err != nil {
+				return fmt.Errorf("failed to encrypt (aes-gcm) payer Iban: %v", err)
+			}
+
+			payeeGCM, err := crypto.EncryptVaultIban(secret, payeeRawIban)
+			if err != nil {
+				return fmt.Errorf("failed to encrypt (aes-gcm) payee Iban: %v", err)
+			}
+
 			s := replicate.NewService(e.Pool, e.Redis, &replicate.Payer{
 				PayerRawIban: payerRawIban,
 				PayerToken:   payerToken,
+				PayerGCM:     base64.StdEncoding.EncodeToString(payerGCM),
 			}, &replicate.Payee{
 				PayeeRawIban: payeeRawIban,
 				PayeeToken:   payeeToken,
+				PayeeGCM:     base64.StdEncoding.EncodeToString(payeeGCM),
 			})
 
-			s.Payer.PayerCustomerId, s.Payee.PayeeCustomerId = s.InsertCustomer(false)
-			if _, ok := countryMismatchScenarios[args[0]]; ok {
-				s.Payer.PayerCustomerId, s.Payee.PayeeCustomerId = s.InsertCustomer(true)
+			if e.Pool != nil {
+				s.Payer.PayerCustomerId, s.Payee.PayeeCustomerId = s.InsertCustomer(false)
+				if _, ok := countryMismatchScenarios[args[0]]; ok {
+					s.Payer.PayerCustomerId, s.Payee.PayeeCustomerId = s.InsertCustomer(true)
+				}
+				s.Payer.PayerAccountId, s.Payee.PayeeAccountId = s.InsertAccounts()
 			}
-			s.Payer.PayerAccountId, s.Payee.PayeeAccountId = s.InsertAccounts()
 
 			o := odomain.NewOumi(args[0], s)
+
+			var caseID string
 
 			// === PREPARE YAOTOSE ===
 
@@ -139,7 +184,9 @@ func NewReplicateCmd() *cobra.Command {
 								}
 							}
 
-							payload, err := o.GetPayload()
+							caseID = value.CaseId
+
+							payload, err := o.GetScenarioPayload(value.CaseId)
 							if err != nil {
 								return kgo.ProduceResults{
 									kgo.ProduceResult{
@@ -155,13 +202,15 @@ func NewReplicateCmd() *cobra.Command {
 								Value: payload,
 							}
 
-							err = e.Kafka.ProduceSync(ctx, record).FirstErr()
-							if err != nil {
-								return kgo.ProduceResults{
-									kgo.ProduceResult{
-										Record: record,
-										Err:    fmt.Errorf("failed to sync producer to cases.closed: %w", err),
-									},
+							if e.Kafka != nil {
+								err = e.Kafka.ProduceSync(ctx, record).FirstErr()
+								if err != nil {
+									return kgo.ProduceResults{
+										kgo.ProduceResult{
+											Record: record,
+											Err:    fmt.Errorf("failed to sync producer to cases.closed: %w", err),
+										},
+									}
 								}
 							}
 
@@ -173,6 +222,7 @@ func NewReplicateCmd() *cobra.Command {
 						return results
 					}
 				}),
+				EnginePath: "oumi",
 			})
 
 			// === PREPARE TSUBAKI ===
@@ -238,11 +288,6 @@ func NewReplicateCmd() *cobra.Command {
 				Kafka: e.Kafka,
 			})
 
-			// === RUN SERVICES ===
-			yaotose.Run(ctx)
-			tsubaki.Run(ctx)
-			azami.Run(ctx)
-
 			// === PICK SCENARIO ===
 
 			payload, err := o.Run()()
@@ -250,86 +295,241 @@ func NewReplicateCmd() *cobra.Command {
 				return fmt.Errorf("failed to prepare environment: %v", err)
 			}
 
+			_, requiresAzami := needAzami[args[0]]
+
+			// === RUN SERVICES ===
+			wg.Add(2)
+			go func() {
+				defer wg.Done()
+				yaotose.Run(ctx)
+			}()
+			go func() {
+				defer wg.Done()
+				tsubaki.Run(ctx)
+			}()
+			if requiresAzami {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					azami.Run(ctx)
+				}()
+			}
+
 			// === SEND SCENARIO TO YAOTOSE ===
 
-			req, err := http.NewRequest(http.MethodPost, "http://localhost:8080/yaotose/incoming", bytes.NewReader(payload))
-			if err != nil {
-				return fmt.Errorf("failed to create http request for yaotose: %v", err)
-			}
-			req.Header.Set("Content-Type", "application/json")
+			chanErr := make(chan error, 1)
+			yaotoseChan := make(chan []byte, 1)
+			finish := make(chan struct{}, 1)
+
+			waitCtx, waitCancel := context.WithTimeout(ctx, 10*time.Second)
+			defer waitCancel()
 
 			httpClient := http.Client{
 				Timeout: 10 * time.Second,
 			}
 
-			yaotoseResp, err := httpClient.Do(req)
-			if err != nil {
-				return fmt.Errorf("failed to get positive response from yaotose: %v", err)
-			}
-			yaotoseBytes, err := io.ReadAll(yaotoseResp.Body)
-			if err != nil {
-				return fmt.Errorf("failed to read yaotose response: %w", err)
-			}
-			defer yaotoseResp.Body.Close()
-			// === POLL RESPONSE FROM AZAMI ===
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					healthReq, err := http.NewRequestWithContext(waitCtx, http.MethodGet, "http://localhost:8080/yaotose/health", nil)
+					if err != nil {
+						chanErr <- fmt.Errorf("failed to create health check request: %v", err)
+						return
+					}
 
-			ctxShut, cancel := context.WithCancel(ctx)
-			defer cancel()
+					tick := time.NewTimer(500 * time.Millisecond)
 
-			var body io.ReadCloser
-			for {
-				time.Sleep(500 * time.Millisecond)
-				if err := ctxShut.Err(); err != nil {
-					return ctxShut.Err()
-				}
-				req, err := http.NewRequest(http.MethodPost, "http://localhost:8081/azami/poll", nil)
-				if err != nil {
-					return fmt.Errorf("failed to create http request for azami: %v", err)
-				}
+					healthResp, err := httpClient.Do(healthReq)
+					if err != nil {
+						select {
+						case <-waitCtx.Done():
+							tick.Stop()
+							chanErr <- fmt.Errorf("timeout waiting for yaotose to be ready: %v", waitCtx.Err())
+							return
+						case <-tick.C:
+						}
+					}
 
-				resp, err := httpClient.Do(req)
-				if err != nil {
-					return fmt.Errorf("failed to get positive response from azami: %v", err)
-				}
+					if healthResp != nil {
+						if healthResp.StatusCode != http.StatusOK {
+							continue
+						}
+						healthResp.Body.Close()
+					} else {
+						continue
+					}
 
-				if resp.Body == nil {
-					continue
-				} else {
-					body = resp.Body
 					break
 				}
-			}
 
-			azamiBytes, err := io.ReadAll(body)
-			if err != nil {
-				return fmt.Errorf("failed to read azami response: %w", err)
-			}
-			defer body.Close()
+				req, err := http.NewRequestWithContext(waitCtx, http.MethodPost, "http://localhost:8080/yaotose/incoming", bytes.NewReader(payload))
+				if err != nil {
+					chanErr <- fmt.Errorf("failed to create http request for yaotose: %v", err)
+					return
+				}
+				req.Header.Set("Content-Type", "application/json")
 
-			fmt.Fprintf(os.Stdout, "yaotose response: %s", string(yaotoseBytes))
-			fmt.Fprintf(os.Stdout, "azami response: %s", string(azamiBytes))
+				yaotoseResp, err := httpClient.Do(req)
+				if err != nil {
+					chanErr <- fmt.Errorf("failed to get positive response from yaotose: %v", err)
+					return
+				}
+				defer yaotoseResp.Body.Close()
 
-			scanner := bufio.NewScanner(os.Stdin)
-			if scanner.Err() != nil {
-				return fmt.Errorf("failed to get answer from user: %v", scanner.Err())
-			}
-			for {
-				fmt.Printf("Do you want to approve or reject the request [a/r]:\n")
-
-				if !scanner.Scan() {
-					return fmt.Errorf("failed to Scan input")
+				yaotoseBytes, err := io.ReadAll(yaotoseResp.Body)
+				if err != nil {
+					chanErr <- fmt.Errorf("failed to read yaotose response: %w", err)
+					return
 				}
 
-				switch scanner.Text() {
-				case "a":
-					fmt.Fprint(os.Stdout, "User got blocked")
-					return nil
-				case "r":
-					fmt.Fprint(os.Stdout, "User got rejected")
-				default:
-					fmt.Fprintf(os.Stdout, "Please, write 'a' to approve, or 'r' to reject")
+				if !requiresAzami {
+					fmt.Fprintf(os.Stdout, "\n\nsuccessfully passed: %v\n\n", args[0])
+					finish <- struct{}{}
+					return
+				}
+
+				yaotoseChan <- yaotoseBytes
+			}()
+
+			var yaotoseBytes []byte
+			select {
+			case err := <-chanErr:
+				return err
+			case <-finish:
+				return nil
+			case yaotoseBytes = <-yaotoseChan:
+			}
+
+			// === POLL RESPONSE FROM AZAMI ===
+
+			azamiBody := make(chan io.ReadCloser, 1)
+
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					tick := time.NewTimer(500 * time.Millisecond)
+					select {
+					case <-ctx.Done():
+						tick.Stop()
+						chanErr <- ctx.Err()
+						return
+					case <-tick.C:
+					}
+					req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://localhost:8081/azami/poll", nil)
+					if err != nil {
+						chanErr <- fmt.Errorf("failed to create http request for azami: %v", err)
+						return
+					}
+
+					resp, err := httpClient.Do(req)
+					if err != nil {
+						chanErr <- fmt.Errorf("failed to get positive response from azami: %v", err)
+						return
+					}
+
+					if resp.StatusCode == http.StatusNoContent {
+						resp.Body.Close()
+						fmt.Fprint(os.Stdout, "No records inside the azami handler")
+						continue
+					}
+					if resp.StatusCode != http.StatusOK {
+						resp.Body.Close()
+						chanErr <- fmt.Errorf("azami poll returned status %s", resp.Status)
+						return
+					}
+
+					azamiBody <- resp.Body
+					return
+				}
+			}()
+
+			select {
+			case err := <-chanErr:
+				return failure.Wrap("oumi.azami.cases.closed.poll", err)
+			case body := <-azamiBody:
+
+				azamiBytes, err := io.ReadAll(body)
+				if err != nil {
+					return fmt.Errorf("failed to read azami response: %w", err)
+				}
+				defer body.Close()
+
+				var azami azamiv1.AnalystCaseResponse
+
+				if err := proto.Unmarshal(azamiBytes, &azami); err != nil {
+					fmt.Fprintf(os.Stdout, "failed to unmarshal azami response: %v", err)
+					return err
+				}
+
+				fmt.Fprintf(os.Stdout, "\nyaotose response: \n%s\n", string(yaotoseBytes))
+				fmt.Fprintf(os.Stdout, "azami response: \n%s", prototext.Format(&azami))
+
+				// IMPROVE VIA CHARMBRACELETE, DONT FORGETTTTTTTTT
+				scanner := bufio.NewScanner(os.Stdin)
+				if scanner.Err() != nil {
+					return fmt.Errorf("failed to get answer from user: %v", scanner.Err())
+				}
+
+				for scanner.Text() != "a" && scanner.Text() != "r" {
+					fmt.Printf("\nDo you want to approve or reject the request [a/r]:\n")
+
+					if !scanner.Scan() {
+						return fmt.Errorf("failed to Scan input")
+					}
+
+					body, err := sonic.Marshal(map[string]string{
+						"case_id": caseID,
+					})
+					if err != nil {
+						return fmt.Errorf("failed to marshal approve payload: %v", err)
+					}
+
+					fianlFunc := func(direction string) error {
+						req, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://localhost:8081/azami/%s", direction), bytes.NewBuffer(body))
+						if err != nil {
+							return fmt.Errorf("failed to create http request for azami final decision: %v", err)
+						}
+
+						req.Header.Set("Content-Type", "application/json")
+
+						resp, err := httpClient.Do(req)
+						if err != nil {
+							return fmt.Errorf("failed to get positive response from azami final decision: %v", err)
+						}
+						defer resp.Body.Close()
+
+						if resp.StatusCode != http.StatusOK {
+							return fmt.Errorf("azami final decision returned status %s", resp.Status)
+						}
+
+						finalAnswer, err := io.ReadAll(resp.Body)
+						if err != nil {
+							return fmt.Errorf("failed to read azami final decision response: %v", err)
+						}
+
+						fmt.Fprintf(os.Stdout, "\nUser got %s: %s\n", direction+"d", finalAnswer)
+						return nil
+					}
+
+					switch scanner.Text() {
+					case "a":
+						err := fianlFunc("approve")
+						if err != nil {
+							return fmt.Errorf("failed to approve the request: %v", err)
+						}
+					case "r":
+						err := fianlFunc("refuse")
+						if err != nil {
+							return fmt.Errorf("failed to reject the request: %v", err)
+						}
+					default:
+						fmt.Fprintf(os.Stdout, "Please, write 'a' to approve, or 'r' to reject")
+					}
 				}
 			}
+			return nil
 		},
 	}
 
