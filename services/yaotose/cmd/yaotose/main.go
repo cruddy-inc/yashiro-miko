@@ -121,8 +121,10 @@ func main() {
 		Redis: redisClient,
 		Kafka: kafkaClient,
 	}, &app.SubDependencies{
-		SecretKey: &tsdomain.RerollStore{},
-		Currency:  &tsdomain.CurrencyStore{},
+		SecretKey:  &tsdomain.RerollStore{},
+		Currency:   &tsdomain.CurrencyStore{},
+		KafkaSync:  kafkaClient,
+		EnginePath: "yaotose",
 	})
 
 	y.Run(context.Background())
