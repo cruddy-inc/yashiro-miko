@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package azami.v1;
+
+import "google/protobuf/duration.proto";
+
+option go_package = "github.com/cruddy-inc/yashiro-miko/pkg/gen/azami/v1;azamiv1";
+
+message AnalystCaseResponse {
+  string status = 1;
+  GeneralSection general = 2;
+  YaotoseSection yaotose = 3;
+  MikoSection miko = 4;
+}
+
+message LLMInfo {
+  string provider = 1;
+  string model = 2;
+  string model_version = 3;
+  string prompt_version = 4;
+}
+
+message GeneralSection {
+  string case_id = 1;
+  string tenant_id = 2;
+  string payer_iban_hash = 3;
+  string payee_iban_hash = 4;
+  string final_decision = 5;
+  string risk = 6;
+  string decided_at = 7;
+}
+
+message YaotoseSection {
+  string decision = 1;
+  repeated string triggered_rules = 2;
+  int64 amount_euro_minor = 3;
+  string decided_at = 4;
+}
+
+message MikoSection {
+  bool degraded = 1;
+  string decision = 2;
+  LLMInfo model_info = 3;
+  repeated string scam_typologies = 4;
+  string fraud_likelihood = 5;
+  string explanation = 6;
+  repeated string evidence = 7;
+  repeated string playbooks = 8;
+  repeated string recommendations = 9;
+  string decided_at = 10;
+  google.protobuf.Duration processing_duration = 11;
+}
