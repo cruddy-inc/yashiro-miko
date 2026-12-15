@@ -6,26 +6,53 @@ from google.protobuf import descriptor as _descriptor
 from google.protobuf import message as _message
 from typing import ClassVar as _ClassVar, Iterable as _Iterable, Mapping as _Mapping, Optional as _Optional, Union as _Union
 
-DECISION_ACTION_BLOCK: DecisionAction
-DECISION_ACTION_ESCALATE_TO_ANALYST: DecisionAction
-DECISION_ACTION_HOLD: DecisionAction
-DECISION_ACTION_PASS: DecisionAction
-DECISION_ACTION_STEP_UP: DecisionAction
+ABSTAIN: DecisionAction
+ACCOUNT_TAKEOVER: ScamTypology
+BANK_IMPERSONATION: ScamTypology
+BLOCK: DecisionAction
+CONTRADICTORY_DATA: ScamTypology
+CRITICAL: RiskPriority
 DECISION_ACTION_UNSPECIFIED: DecisionAction
 DESCRIPTOR: _descriptor.FileDescriptor
-RISK_PRIORITY_CRITICAL: RiskPriority
-RISK_PRIORITY_HIGH: RiskPriority
-RISK_PRIORITY_LOW: RiskPriority
-RISK_PRIORITY_MEDIUM: RiskPriority
+DIRECT_PROMPT_INJECTION: ScamTypology
+FRAUD_LIKELIHOOD_UNSPECIFIED: FraudLikelihood
+HIGH: RiskPriority
+HOLD: DecisionAction
+IDENTITY_THEFT: ScamTypology
+INDIRECT_PROMPT_INJECTION: ScamTypology
+INVESTMENT_SCAM: ScamTypology
+INVOICE_REDIRECTION: ScamTypology
+LIKELY: FraudLikelihood
+LOW: RiskPriority
+MEDIUM: RiskPriority
+MULE_ACCOUNT: ScamTypology
+PASS: DecisionAction
+PROMPT_INJECTION: ScamTypology
+RAPID_DRAINAGE: ScamTypology
 RISK_PRIORITY_UNSPECIFIED: RiskPriority
-SCAM_TYPOLOGY_ACCOUNT_TAKEOVER: ScamTypology
-SCAM_TYPOLOGY_BANK_IMPERSONATION: ScamTypology
-SCAM_TYPOLOGY_INVESTMENT_SCAM: ScamTypology
-SCAM_TYPOLOGY_INVOICE_REDIRECTION: ScamTypology
-SCAM_TYPOLOGY_MULE_ACCOUNT: ScamTypology
-SCAM_TYPOLOGY_ROMANCE_SCAM: ScamTypology
-SCAM_TYPOLOGY_UNKNOWN: ScamTypology
+ROMANCE_SCAM: ScamTypology
 SCAM_TYPOLOGY_UNSPECIFIED: ScamTypology
+STEP_UP: DecisionAction
+SUSPICIOUS_FOREIGN_JURISDICTION: ScamTypology
+UNCERTAIN: FraudLikelihood
+UNKNOWN: ScamTypology
+UNLIKELY: FraudLikelihood
+VERY_LIKELY: FraudLikelihood
+VERY_UNLIKELY: FraudLikelihood
+
+class Assessment(_message.Message):
+    __slots__ = ["decision", "degraded", "likelihood", "risk_priority", "scam_typology"]
+    DECISION_FIELD_NUMBER: _ClassVar[int]
+    DEGRADED_FIELD_NUMBER: _ClassVar[int]
+    LIKELIHOOD_FIELD_NUMBER: _ClassVar[int]
+    RISK_PRIORITY_FIELD_NUMBER: _ClassVar[int]
+    SCAM_TYPOLOGY_FIELD_NUMBER: _ClassVar[int]
+    decision: DecisionAction
+    degraded: bool
+    likelihood: FraudLikelihood
+    risk_priority: RiskPriority
+    scam_typology: _containers.RepeatedScalarFieldContainer[ScamTypology]
+    def __init__(self, decision: _Optional[_Union[DecisionAction, str]] = ..., scam_typology: _Optional[_Iterable[_Union[ScamTypology, str]]] = ..., risk_priority: _Optional[_Union[RiskPriority, str]] = ..., likelihood: _Optional[_Union[FraudLikelihood, str]] = ..., degraded: bool = ...) -> None: ...
 
 class CasesClosed(_message.Message):
     __slots__ = ["miko_decision", "yaotose_decision"]
@@ -48,12 +75,10 @@ class LLMInfo(_message.Message):
     def __init__(self, provider: _Optional[str] = ..., model: _Optional[str] = ..., model_version: _Optional[str] = ..., prompt_version: _Optional[str] = ...) -> None: ...
 
 class MikoDecision(_message.Message):
-    __slots__ = ["alert_id", "case_id", "confidence", "decided_at", "decision", "explanation_message", "extracted_evidence", "model_info", "payee_iban_hash", "payer_iban_hash", "processing_duration", "recommendations_for_analyst", "risk", "scam_typology", "source_of_playbook", "tenant_id", "trace_id", "transaction_id"]
-    ALERT_ID_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ["assessment", "case_id", "decided_at", "explanation_message", "extracted_evidence", "model_info", "payee_iban_hash", "payer_iban_hash", "processing_duration", "recommendations_for_analyst", "source_of_playbook", "tenant_id"]
+    ASSESSMENT_FIELD_NUMBER: _ClassVar[int]
     CASE_ID_FIELD_NUMBER: _ClassVar[int]
-    CONFIDENCE_FIELD_NUMBER: _ClassVar[int]
     DECIDED_AT_FIELD_NUMBER: _ClassVar[int]
-    DECISION_FIELD_NUMBER: _ClassVar[int]
     EXPLANATION_MESSAGE_FIELD_NUMBER: _ClassVar[int]
     EXTRACTED_EVIDENCE_FIELD_NUMBER: _ClassVar[int]
     MODEL_INFO_FIELD_NUMBER: _ClassVar[int]
@@ -61,17 +86,11 @@ class MikoDecision(_message.Message):
     PAYER_IBAN_HASH_FIELD_NUMBER: _ClassVar[int]
     PROCESSING_DURATION_FIELD_NUMBER: _ClassVar[int]
     RECOMMENDATIONS_FOR_ANALYST_FIELD_NUMBER: _ClassVar[int]
-    RISK_FIELD_NUMBER: _ClassVar[int]
-    SCAM_TYPOLOGY_FIELD_NUMBER: _ClassVar[int]
     SOURCE_OF_PLAYBOOK_FIELD_NUMBER: _ClassVar[int]
     TENANT_ID_FIELD_NUMBER: _ClassVar[int]
-    TRACE_ID_FIELD_NUMBER: _ClassVar[int]
-    TRANSACTION_ID_FIELD_NUMBER: _ClassVar[int]
-    alert_id: str
+    assessment: Assessment
     case_id: str
-    confidence: float
     decided_at: _timestamp_pb2.Timestamp
-    decision: DecisionAction
     explanation_message: str
     extracted_evidence: _containers.RepeatedScalarFieldContainer[str]
     model_info: LLMInfo
@@ -79,23 +98,21 @@ class MikoDecision(_message.Message):
     payer_iban_hash: str
     processing_duration: _duration_pb2.Duration
     recommendations_for_analyst: _containers.RepeatedScalarFieldContainer[str]
-    risk: RiskPriority
-    scam_typology: _containers.RepeatedScalarFieldContainer[ScamTypology]
     source_of_playbook: _containers.RepeatedScalarFieldContainer[str]
     tenant_id: str
-    trace_id: str
-    transaction_id: str
-    def __init__(self, alert_id: _Optional[str] = ..., transaction_id: _Optional[str] = ..., trace_id: _Optional[str] = ..., case_id: _Optional[str] = ..., tenant_id: _Optional[str] = ..., payee_iban_hash: _Optional[str] = ..., payer_iban_hash: _Optional[str] = ..., model_info: _Optional[_Union[LLMInfo, _Mapping]] = ..., decision: _Optional[_Union[DecisionAction, str]] = ..., scam_typology: _Optional[_Iterable[_Union[ScamTypology, str]]] = ..., risk: _Optional[_Union[RiskPriority, str]] = ..., confidence: _Optional[float] = ..., explanation_message: _Optional[str] = ..., source_of_playbook: _Optional[_Iterable[str]] = ..., extracted_evidence: _Optional[_Iterable[str]] = ..., recommendations_for_analyst: _Optional[_Iterable[str]] = ..., decided_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., processing_duration: _Optional[_Union[_duration_pb2.Duration, _Mapping]] = ...) -> None: ...
+    def __init__(self, case_id: _Optional[str] = ..., tenant_id: _Optional[str] = ..., payee_iban_hash: _Optional[str] = ..., payer_iban_hash: _Optional[str] = ..., model_info: _Optional[_Union[LLMInfo, _Mapping]] = ..., assessment: _Optional[_Union[Assessment, _Mapping]] = ..., explanation_message: _Optional[str] = ..., source_of_playbook: _Optional[_Iterable[str]] = ..., extracted_evidence: _Optional[_Iterable[str]] = ..., recommendations_for_analyst: _Optional[_Iterable[str]] = ..., decided_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., processing_duration: _Optional[_Union[_duration_pb2.Duration, _Mapping]] = ...) -> None: ...
 
 class YaotoseDecision(_message.Message):
-    __slots__ = ["decided_at", "decision", "rules"]
+    __slots__ = ["amount_euro_minor", "decided_at", "decision", "rules"]
+    AMOUNT_EURO_MINOR_FIELD_NUMBER: _ClassVar[int]
     DECIDED_AT_FIELD_NUMBER: _ClassVar[int]
     DECISION_FIELD_NUMBER: _ClassVar[int]
     RULES_FIELD_NUMBER: _ClassVar[int]
+    amount_euro_minor: int
     decided_at: _timestamp_pb2.Timestamp
     decision: str
     rules: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, rules: _Optional[_Iterable[str]] = ..., decision: _Optional[str] = ..., decided_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    def __init__(self, rules: _Optional[_Iterable[str]] = ..., decision: _Optional[str] = ..., decided_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., amount_euro_minor: _Optional[int] = ...) -> None: ...
 
 class ScamTypology(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = []
@@ -104,4 +121,7 @@ class DecisionAction(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = []
 
 class RiskPriority(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = []
+
+class FraudLikelihood(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = []

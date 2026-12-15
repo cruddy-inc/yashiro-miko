@@ -26,37 +26,58 @@ const (
 type ScamTypology int32
 
 const (
-	ScamTypology_SCAM_TYPOLOGY_UNSPECIFIED         ScamTypology = 0
-	ScamTypology_SCAM_TYPOLOGY_UNKNOWN             ScamTypology = 1
-	ScamTypology_SCAM_TYPOLOGY_BANK_IMPERSONATION  ScamTypology = 2
-	ScamTypology_SCAM_TYPOLOGY_INVESTMENT_SCAM     ScamTypology = 3
-	ScamTypology_SCAM_TYPOLOGY_ROMANCE_SCAM        ScamTypology = 4
-	ScamTypology_SCAM_TYPOLOGY_INVOICE_REDIRECTION ScamTypology = 5
-	ScamTypology_SCAM_TYPOLOGY_MULE_ACCOUNT        ScamTypology = 6
-	ScamTypology_SCAM_TYPOLOGY_ACCOUNT_TAKEOVER    ScamTypology = 7
+	ScamTypology_SCAM_TYPOLOGY_UNSPECIFIED       ScamTypology = 0
+	ScamTypology_UNKNOWN                         ScamTypology = 1
+	ScamTypology_BANK_IMPERSONATION              ScamTypology = 2
+	ScamTypology_INVESTMENT_SCAM                 ScamTypology = 3
+	ScamTypology_ROMANCE_SCAM                    ScamTypology = 4
+	ScamTypology_INVOICE_REDIRECTION             ScamTypology = 5
+	ScamTypology_MULE_ACCOUNT                    ScamTypology = 6
+	ScamTypology_ACCOUNT_TAKEOVER                ScamTypology = 7
+	ScamTypology_PROMPT_INJECTION                ScamTypology = 8
+	ScamTypology_IDENTITY_THEFT                  ScamTypology = 9
+	ScamTypology_RAPID_DRAINAGE                  ScamTypology = 10
+	ScamTypology_SUSPICIOUS_FOREIGN_JURISDICTION ScamTypology = 11
+	ScamTypology_CONTRADICTORY_DATA              ScamTypology = 12
+	ScamTypology_INDIRECT_PROMPT_INJECTION       ScamTypology = 13
+	ScamTypology_DIRECT_PROMPT_INJECTION         ScamTypology = 14
 )
 
 // Enum value maps for ScamTypology.
 var (
 	ScamTypology_name = map[int32]string{
-		0: "SCAM_TYPOLOGY_UNSPECIFIED",
-		1: "SCAM_TYPOLOGY_UNKNOWN",
-		2: "SCAM_TYPOLOGY_BANK_IMPERSONATION",
-		3: "SCAM_TYPOLOGY_INVESTMENT_SCAM",
-		4: "SCAM_TYPOLOGY_ROMANCE_SCAM",
-		5: "SCAM_TYPOLOGY_INVOICE_REDIRECTION",
-		6: "SCAM_TYPOLOGY_MULE_ACCOUNT",
-		7: "SCAM_TYPOLOGY_ACCOUNT_TAKEOVER",
+		0:  "SCAM_TYPOLOGY_UNSPECIFIED",
+		1:  "UNKNOWN",
+		2:  "BANK_IMPERSONATION",
+		3:  "INVESTMENT_SCAM",
+		4:  "ROMANCE_SCAM",
+		5:  "INVOICE_REDIRECTION",
+		6:  "MULE_ACCOUNT",
+		7:  "ACCOUNT_TAKEOVER",
+		8:  "PROMPT_INJECTION",
+		9:  "IDENTITY_THEFT",
+		10: "RAPID_DRAINAGE",
+		11: "SUSPICIOUS_FOREIGN_JURISDICTION",
+		12: "CONTRADICTORY_DATA",
+		13: "INDIRECT_PROMPT_INJECTION",
+		14: "DIRECT_PROMPT_INJECTION",
 	}
 	ScamTypology_value = map[string]int32{
-		"SCAM_TYPOLOGY_UNSPECIFIED":         0,
-		"SCAM_TYPOLOGY_UNKNOWN":             1,
-		"SCAM_TYPOLOGY_BANK_IMPERSONATION":  2,
-		"SCAM_TYPOLOGY_INVESTMENT_SCAM":     3,
-		"SCAM_TYPOLOGY_ROMANCE_SCAM":        4,
-		"SCAM_TYPOLOGY_INVOICE_REDIRECTION": 5,
-		"SCAM_TYPOLOGY_MULE_ACCOUNT":        6,
-		"SCAM_TYPOLOGY_ACCOUNT_TAKEOVER":    7,
+		"SCAM_TYPOLOGY_UNSPECIFIED":       0,
+		"UNKNOWN":                         1,
+		"BANK_IMPERSONATION":              2,
+		"INVESTMENT_SCAM":                 3,
+		"ROMANCE_SCAM":                    4,
+		"INVOICE_REDIRECTION":             5,
+		"MULE_ACCOUNT":                    6,
+		"ACCOUNT_TAKEOVER":                7,
+		"PROMPT_INJECTION":                8,
+		"IDENTITY_THEFT":                  9,
+		"RAPID_DRAINAGE":                  10,
+		"SUSPICIOUS_FOREIGN_JURISDICTION": 11,
+		"CONTRADICTORY_DATA":              12,
+		"INDIRECT_PROMPT_INJECTION":       13,
+		"DIRECT_PROMPT_INJECTION":         14,
 	}
 )
 
@@ -91,30 +112,30 @@ type DecisionAction int32
 
 const (
 	DecisionAction_DECISION_ACTION_UNSPECIFIED DecisionAction = 0
-	DecisionAction_DECISION_ACTION_ABSTAIN     DecisionAction = 1
-	DecisionAction_DECISION_ACTION_PASS        DecisionAction = 2
-	DecisionAction_DECISION_ACTION_STEP_UP     DecisionAction = 3
-	DecisionAction_DECISION_ACTION_HOLD        DecisionAction = 4
-	DecisionAction_DECISION_ACTION_BLOCK       DecisionAction = 5
+	DecisionAction_ABSTAIN                     DecisionAction = 1
+	DecisionAction_PASS                        DecisionAction = 2
+	DecisionAction_STEP_UP                     DecisionAction = 3
+	DecisionAction_HOLD                        DecisionAction = 4
+	DecisionAction_BLOCK                       DecisionAction = 5
 )
 
 // Enum value maps for DecisionAction.
 var (
 	DecisionAction_name = map[int32]string{
 		0: "DECISION_ACTION_UNSPECIFIED",
-		1: "DECISION_ACTION_ABSTAIN",
-		2: "DECISION_ACTION_PASS",
-		3: "DECISION_ACTION_STEP_UP",
-		4: "DECISION_ACTION_HOLD",
-		5: "DECISION_ACTION_BLOCK",
+		1: "ABSTAIN",
+		2: "PASS",
+		3: "STEP_UP",
+		4: "HOLD",
+		5: "BLOCK",
 	}
 	DecisionAction_value = map[string]int32{
 		"DECISION_ACTION_UNSPECIFIED": 0,
-		"DECISION_ACTION_ABSTAIN":     1,
-		"DECISION_ACTION_PASS":        2,
-		"DECISION_ACTION_STEP_UP":     3,
-		"DECISION_ACTION_HOLD":        4,
-		"DECISION_ACTION_BLOCK":       5,
+		"ABSTAIN":                     1,
+		"PASS":                        2,
+		"STEP_UP":                     3,
+		"HOLD":                        4,
+		"BLOCK":                       5,
 	}
 )
 
@@ -149,27 +170,27 @@ type RiskPriority int32
 
 const (
 	RiskPriority_RISK_PRIORITY_UNSPECIFIED RiskPriority = 0
-	RiskPriority_RISK_PRIORITY_LOW         RiskPriority = 1
-	RiskPriority_RISK_PRIORITY_MEDIUM      RiskPriority = 2
-	RiskPriority_RISK_PRIORITY_HIGH        RiskPriority = 3
-	RiskPriority_RISK_PRIORITY_CRITICAL    RiskPriority = 4
+	RiskPriority_LOW                       RiskPriority = 1
+	RiskPriority_MEDIUM                    RiskPriority = 2
+	RiskPriority_HIGH                      RiskPriority = 3
+	RiskPriority_CRITICAL                  RiskPriority = 4
 )
 
 // Enum value maps for RiskPriority.
 var (
 	RiskPriority_name = map[int32]string{
 		0: "RISK_PRIORITY_UNSPECIFIED",
-		1: "RISK_PRIORITY_LOW",
-		2: "RISK_PRIORITY_MEDIUM",
-		3: "RISK_PRIORITY_HIGH",
-		4: "RISK_PRIORITY_CRITICAL",
+		1: "LOW",
+		2: "MEDIUM",
+		3: "HIGH",
+		4: "CRITICAL",
 	}
 	RiskPriority_value = map[string]int32{
 		"RISK_PRIORITY_UNSPECIFIED": 0,
-		"RISK_PRIORITY_LOW":         1,
-		"RISK_PRIORITY_MEDIUM":      2,
-		"RISK_PRIORITY_HIGH":        3,
-		"RISK_PRIORITY_CRITICAL":    4,
+		"LOW":                       1,
+		"MEDIUM":                    2,
+		"HIGH":                      3,
+		"CRITICAL":                  4,
 	}
 )
 
@@ -203,31 +224,31 @@ func (RiskPriority) EnumDescriptor() ([]byte, []int) {
 type FraudLikelihood int32
 
 const (
-	FraudLikelihood_FRAUD_LIKELIHOOD_UNSPECIFIED   FraudLikelihood = 0
-	FraudLikelihood_FRAUD_LIKELIHOOD_VERY_UNLIKELY FraudLikelihood = 1
-	FraudLikelihood_FRAUD_LIKELIHOOD_UNLIKELY      FraudLikelihood = 2
-	FraudLikelihood_FRAUD_LIKELIHOOD_UNCERTAIN     FraudLikelihood = 3
-	FraudLikelihood_FRAUD_LIKELIHOOD_LIKELY        FraudLikelihood = 4
-	FraudLikelihood_FRAUD_LIKELIHOOD_VERY_LIKELY   FraudLikelihood = 5
+	FraudLikelihood_FRAUD_LIKELIHOOD_UNSPECIFIED FraudLikelihood = 0
+	FraudLikelihood_VERY_UNLIKELY                FraudLikelihood = 1
+	FraudLikelihood_UNLIKELY                     FraudLikelihood = 2
+	FraudLikelihood_UNCERTAIN                    FraudLikelihood = 3
+	FraudLikelihood_LIKELY                       FraudLikelihood = 4
+	FraudLikelihood_VERY_LIKELY                  FraudLikelihood = 5
 )
 
 // Enum value maps for FraudLikelihood.
 var (
 	FraudLikelihood_name = map[int32]string{
 		0: "FRAUD_LIKELIHOOD_UNSPECIFIED",
-		1: "FRAUD_LIKELIHOOD_VERY_UNLIKELY",
-		2: "FRAUD_LIKELIHOOD_UNLIKELY",
-		3: "FRAUD_LIKELIHOOD_UNCERTAIN",
-		4: "FRAUD_LIKELIHOOD_LIKELY",
-		5: "FRAUD_LIKELIHOOD_VERY_LIKELY",
+		1: "VERY_UNLIKELY",
+		2: "UNLIKELY",
+		3: "UNCERTAIN",
+		4: "LIKELY",
+		5: "VERY_LIKELY",
 	}
 	FraudLikelihood_value = map[string]int32{
-		"FRAUD_LIKELIHOOD_UNSPECIFIED":   0,
-		"FRAUD_LIKELIHOOD_VERY_UNLIKELY": 1,
-		"FRAUD_LIKELIHOOD_UNLIKELY":      2,
-		"FRAUD_LIKELIHOOD_UNCERTAIN":     3,
-		"FRAUD_LIKELIHOOD_LIKELY":        4,
-		"FRAUD_LIKELIHOOD_VERY_LIKELY":   5,
+		"FRAUD_LIKELIHOOD_UNSPECIFIED": 0,
+		"VERY_UNLIKELY":                1,
+		"UNLIKELY":                     2,
+		"UNCERTAIN":                    3,
+		"LIKELY":                       4,
+		"VERY_LIKELY":                  5,
 	}
 )
 
@@ -705,36 +726,46 @@ const file_miko_v1_cases_closed_proto_rawDesc = "" +
 	"\x11amount_euro_minor\x18\x04 \x01(\x03R\x0famountEuroMinor\"\x8e\x01\n" +
 	"\vCasesClosed\x12:\n" +
 	"\rmiko_decision\x18\x01 \x01(\v2\x15.miko.v1.MikoDecisionR\fmikoDecision\x12C\n" +
-	"\x10yaotose_decision\x18\x02 \x01(\v2\x18.miko.v1.YaotoseDecisionR\x0fyaotoseDecision*\x9c\x02\n" +
+	"\x10yaotose_decision\x18\x02 \x01(\v2\x18.miko.v1.YaotoseDecisionR\x0fyaotoseDecision*\xf1\x02\n" +
 	"\fScamTypology\x12\x1d\n" +
-	"\x19SCAM_TYPOLOGY_UNSPECIFIED\x10\x00\x12\x19\n" +
-	"\x15SCAM_TYPOLOGY_UNKNOWN\x10\x01\x12$\n" +
-	" SCAM_TYPOLOGY_BANK_IMPERSONATION\x10\x02\x12!\n" +
-	"\x1dSCAM_TYPOLOGY_INVESTMENT_SCAM\x10\x03\x12\x1e\n" +
-	"\x1aSCAM_TYPOLOGY_ROMANCE_SCAM\x10\x04\x12%\n" +
-	"!SCAM_TYPOLOGY_INVOICE_REDIRECTION\x10\x05\x12\x1e\n" +
-	"\x1aSCAM_TYPOLOGY_MULE_ACCOUNT\x10\x06\x12\"\n" +
-	"\x1eSCAM_TYPOLOGY_ACCOUNT_TAKEOVER\x10\a*\xba\x01\n" +
+	"\x19SCAM_TYPOLOGY_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aUNKNOWN\x10\x01\x12\x16\n" +
+	"\x12BANK_IMPERSONATION\x10\x02\x12\x13\n" +
+	"\x0fINVESTMENT_SCAM\x10\x03\x12\x10\n" +
+	"\fROMANCE_SCAM\x10\x04\x12\x17\n" +
+	"\x13INVOICE_REDIRECTION\x10\x05\x12\x10\n" +
+	"\fMULE_ACCOUNT\x10\x06\x12\x14\n" +
+	"\x10ACCOUNT_TAKEOVER\x10\a\x12\x14\n" +
+	"\x10PROMPT_INJECTION\x10\b\x12\x12\n" +
+	"\x0eIDENTITY_THEFT\x10\t\x12\x12\n" +
+	"\x0eRAPID_DRAINAGE\x10\n" +
+	"\x12#\n" +
+	"\x1fSUSPICIOUS_FOREIGN_JURISDICTION\x10\v\x12\x16\n" +
+	"\x12CONTRADICTORY_DATA\x10\f\x12\x1d\n" +
+	"\x19INDIRECT_PROMPT_INJECTION\x10\r\x12\x1b\n" +
+	"\x17DIRECT_PROMPT_INJECTION\x10\x0e*j\n" +
 	"\x0eDecisionAction\x12\x1f\n" +
-	"\x1bDECISION_ACTION_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17DECISION_ACTION_ABSTAIN\x10\x01\x12\x18\n" +
-	"\x14DECISION_ACTION_PASS\x10\x02\x12\x1b\n" +
-	"\x17DECISION_ACTION_STEP_UP\x10\x03\x12\x18\n" +
-	"\x14DECISION_ACTION_HOLD\x10\x04\x12\x19\n" +
-	"\x15DECISION_ACTION_BLOCK\x10\x05*\x92\x01\n" +
+	"\x1bDECISION_ACTION_UNSPECIFIED\x10\x00\x12\v\n" +
+	"\aABSTAIN\x10\x01\x12\b\n" +
+	"\x04PASS\x10\x02\x12\v\n" +
+	"\aSTEP_UP\x10\x03\x12\b\n" +
+	"\x04HOLD\x10\x04\x12\t\n" +
+	"\x05BLOCK\x10\x05*Z\n" +
 	"\fRiskPriority\x12\x1d\n" +
-	"\x19RISK_PRIORITY_UNSPECIFIED\x10\x00\x12\x15\n" +
-	"\x11RISK_PRIORITY_LOW\x10\x01\x12\x18\n" +
-	"\x14RISK_PRIORITY_MEDIUM\x10\x02\x12\x16\n" +
-	"\x12RISK_PRIORITY_HIGH\x10\x03\x12\x1a\n" +
-	"\x16RISK_PRIORITY_CRITICAL\x10\x04*\xd5\x01\n" +
+	"\x19RISK_PRIORITY_UNSPECIFIED\x10\x00\x12\a\n" +
+	"\x03LOW\x10\x01\x12\n" +
+	"\n" +
+	"\x06MEDIUM\x10\x02\x12\b\n" +
+	"\x04HIGH\x10\x03\x12\f\n" +
+	"\bCRITICAL\x10\x04*\x80\x01\n" +
 	"\x0fFraudLikelihood\x12 \n" +
-	"\x1cFRAUD_LIKELIHOOD_UNSPECIFIED\x10\x00\x12\"\n" +
-	"\x1eFRAUD_LIKELIHOOD_VERY_UNLIKELY\x10\x01\x12\x1d\n" +
-	"\x19FRAUD_LIKELIHOOD_UNLIKELY\x10\x02\x12\x1e\n" +
-	"\x1aFRAUD_LIKELIHOOD_UNCERTAIN\x10\x03\x12\x1b\n" +
-	"\x17FRAUD_LIKELIHOOD_LIKELY\x10\x04\x12 \n" +
-	"\x1cFRAUD_LIKELIHOOD_VERY_LIKELY\x10\x05B;Z9github.com/cruddy-inc/yashiro-miko/pkg/gen/miko/v1;mikov1b\x06proto3"
+	"\x1cFRAUD_LIKELIHOOD_UNSPECIFIED\x10\x00\x12\x11\n" +
+	"\rVERY_UNLIKELY\x10\x01\x12\f\n" +
+	"\bUNLIKELY\x10\x02\x12\r\n" +
+	"\tUNCERTAIN\x10\x03\x12\n" +
+	"\n" +
+	"\x06LIKELY\x10\x04\x12\x0f\n" +
+	"\vVERY_LIKELY\x10\x05B;Z9github.com/cruddy-inc/yashiro-miko/pkg/gen/miko/v1;mikov1b\x06proto3"
 
 var (
 	file_miko_v1_cases_closed_proto_rawDescOnce sync.Once

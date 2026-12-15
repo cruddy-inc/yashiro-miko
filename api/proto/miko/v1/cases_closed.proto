@@ -7,33 +7,39 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/cruddy-inc/yashiro-miko/pkg/gen/miko/v1;mikov1";
 
-
 enum ScamTypology {
-  SCAM_TYPOLOGY_UNSPECIFIED         = 0;
-  SCAM_TYPOLOGY_UNKNOWN             = 1;
-  SCAM_TYPOLOGY_BANK_IMPERSONATION  = 2;
-  SCAM_TYPOLOGY_INVESTMENT_SCAM     = 3;
-  SCAM_TYPOLOGY_ROMANCE_SCAM        = 4;
-  SCAM_TYPOLOGY_INVOICE_REDIRECTION = 5;
-  SCAM_TYPOLOGY_MULE_ACCOUNT        = 6;
-  SCAM_TYPOLOGY_ACCOUNT_TAKEOVER    = 7;
+  SCAM_TYPOLOGY_UNSPECIFIED       = 0;
+  UNKNOWN                         = 1;
+  BANK_IMPERSONATION              = 2;
+  INVESTMENT_SCAM                 = 3;
+  ROMANCE_SCAM                    = 4;
+  INVOICE_REDIRECTION             = 5;
+  MULE_ACCOUNT                    = 6;
+  ACCOUNT_TAKEOVER                = 7;
+  PROMPT_INJECTION                = 8;
+  IDENTITY_THEFT                  = 9;
+  RAPID_DRAINAGE                  = 10;
+  SUSPICIOUS_FOREIGN_JURISDICTION = 11;
+  CONTRADICTORY_DATA              = 12;
+  INDIRECT_PROMPT_INJECTION       = 13;
+  DIRECT_PROMPT_INJECTION         = 14;
 }
 
 enum DecisionAction {
-  DECISION_ACTION_UNSPECIFIED         = 0;
-  DECISION_ACTION_ABSTAIN             = 1;
-  DECISION_ACTION_PASS                = 2;
-  DECISION_ACTION_STEP_UP             = 3;
-  DECISION_ACTION_HOLD                = 4;
-  DECISION_ACTION_BLOCK               = 5;
+  DECISION_ACTION_UNSPECIFIED = 0;
+  ABSTAIN     = 1;
+  PASS        = 2;
+  STEP_UP     = 3;
+  HOLD        = 4;
+  BLOCK       = 5;
 }
 
 enum RiskPriority {
   RISK_PRIORITY_UNSPECIFIED = 0;
-  RISK_PRIORITY_LOW         = 1;
-  RISK_PRIORITY_MEDIUM      = 2;
-  RISK_PRIORITY_HIGH        = 3;
-  RISK_PRIORITY_CRITICAL    = 4;
+  LOW         = 1;
+  MEDIUM      = 2;
+  HIGH        = 3;
+  CRITICAL    = 4;
 }
 
 message LLMInfo {
@@ -45,19 +51,19 @@ message LLMInfo {
 
 enum FraudLikelihood {
   FRAUD_LIKELIHOOD_UNSPECIFIED = 0;
-  FRAUD_LIKELIHOOD_VERY_UNLIKELY = 1;
-  FRAUD_LIKELIHOOD_UNLIKELY = 2;
-  FRAUD_LIKELIHOOD_UNCERTAIN = 3;
-  FRAUD_LIKELIHOOD_LIKELY = 4;
-  FRAUD_LIKELIHOOD_VERY_LIKELY = 5;
+  VERY_UNLIKELY = 1;
+  UNLIKELY      = 2;
+  UNCERTAIN     = 3;
+  LIKELY        = 4;
+  VERY_LIKELY   = 5;
 }
 
 message Assessment {
-  DecisionAction decision = 1;
+  DecisionAction        decision      = 1;
   repeated ScamTypology scam_typology = 2;
-  RiskPriority risk_priority = 3;
-  FraudLikelihood likelihood = 4;
-  bool degraded = 5;
+  RiskPriority          risk_priority = 3;
+  FraudLikelihood       likelihood    = 4;
+  bool                  degraded      = 5;
 }
 
 message MikoDecision {
@@ -71,8 +77,8 @@ message MikoDecision {
   LLMInfo model_info = 5; // Provider information (e.g. "openai", "anthropic", etc), model name, prompt version, etc
 
   // Info about the case
-  Assessment assessment = 6; // The AI's assessment of the case
-  string explanation_message = 7; // The explanation text of the AI
+  Assessment assessment          = 6; // The AI's assessment of the case
+  string     explanation_message = 7; // The explanation text of the AI
 
   // From where the AI retrieved the data
   repeated string source_of_playbook = 8; // The playbooks from which the model retrieved data (e.g. PLAYBOOK_APP_INV_V3, etc)
@@ -88,10 +94,10 @@ message MikoDecision {
 }
 
 message YaotoseDecision {
-  repeated string           rules      = 1;
-  string                    decision   = 2;
-  google.protobuf.Timestamp decided_at = 3;
-  int64                     amount_euro_minor     = 4;
+  repeated string           rules             = 1;
+  string                    decision          = 2;
+  google.protobuf.Timestamp decided_at        = 3;
+  int64                     amount_euro_minor = 4;
 
 }
 
