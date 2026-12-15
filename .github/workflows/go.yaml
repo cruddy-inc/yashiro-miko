@@ -1,0 +1,217 @@
+name: Go CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "services/**"
+      - "pkg/**"
+    paths-ignore:
+      - "services/miko/**"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "services/**"
+      - "pkg/**"
+    paths-ignore:
+      - "services/miko/**"
+  workflow_dispatch:
+    inputs:
+      tag_version:
+        type: string
+        description: "The version of the docker image (defaults to commit SHA)"
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GO_VER: "1.26"
+  IMAGE_NAME: "${{ secrets.ECR_REGISTRY }}/${{ secrets.ECR_REPOSITORY }}"
+  LANGUAGE: "golang"
+  TAG_VERSION: "${{ github.sha }}"
+  AWS_REGION: "eu-north-1"
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "Check out repo"
+        uses: actions/checkout@v4
+
+      - name: "Precise golang version"
+        uses: actions/setup-go@v6
+        with:
+          go-version: "${{ env.GO_VER }}"
+          cache: true
+
+      - name: "Run code linter"
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "Check out repo"
+        uses: actions/checkout@v4
+
+      - name: "Precise golang version"
+        uses: actions/setup-go@v6
+        with:
+          go-version: "${{ env.GO_VER }}"
+          cache: true
+
+      - name: "Run tests"
+        run: |
+          go test -v -race ./services/yaotose/... ./services/tsubaki/... ./services/azami/...
+
+  trivy-fs:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "Check out repo"
+        uses: actions/checkout@v4
+
+      - name: "Download trivy"
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+
+      - name: "Create trivy fs report"
+        run: |
+          trivy fs --exit-code 0 --severity HIGH,CRITICAL --ignore-unfixed --format json . -o trivy_fs_report.json
+
+      - name: "Exit on critical severity"
+        run: |
+          trivy fs --exit-code 1 --severity CRITICAL --ignore-unfixed .
+
+      - name: "Upload artifact (trivy fs report)"
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-fs-go-report
+          path: trivy_fs_report.json
+          retention-days: 1
+
+  build:
+    if: github.event_name != 'pull_request'
+    needs: [lint, test, trivy-fs]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "Check out repo"
+        uses: actions/checkout@v4
+
+      - name: "Setup Buildx Engine"
+        uses: docker/setup-buildx-action@v3
+
+      - name: "Build image"
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: "Dockerfile.${{ env.LANGUAGE }}"
+          tags: "${{ env.IMAGE_NAME }}:${{ env.TAG_VERSION }}"
+          push: false
+          load: true
+
+      - name: "Save the image inside a tar file"
+        run: |
+          docker save "${{ env.IMAGE_NAME }}:${{ env.TAG_VERSION }}" -o super_cute_fish.tar
+
+      - name: "Upload artifact (docker image)"
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: ./super_cute_fish.tar
+          retention-days: 3
+
+  trivy-image:
+    needs: [build]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "Download artifact (docker image)"
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+
+      - name: "Load docker image"
+        run: |
+          docker load -i ./super_cute_fish.tar
+
+      - name: "Download trivy"
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+
+      - name: "Run trivy for image report"
+        run: |
+          trivy image --exit-code 0 --severity HIGH,CRITICAL --ignore-unfixed --format json "${{ env.IMAGE_NAME }}:${{ env.TAG_VERSION }}" -o trivy_image_report.json
+
+      - name: "Run trivy for exit"
+        run: |
+          trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed "${{ env.IMAGE_NAME }}:${{ env.TAG_VERSION }}"
+
+      - name: "Upload artifact (trivy image report)"
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-image-report
+          path: trivy_image_report.json
+          retention-days: 1
+
+  push-staging:
+    needs: [trivy-image]
+    runs-on: ubuntu-24.04
+    environment: staging
+    steps:
+      - name: "Download artifact (docker image)"
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+
+      - name: "Load docker image"
+        run: |
+          docker load -i ./super_cute_fish.tar
+
+      - name: "Configure AWS credentials"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: "${{ secrets.AWS_ROLE_ARN }}"
+          aws-region: "${{ env.AWS_REGION }}"
+
+      - name: "Amazon ECR login"
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: "Tag and push to Amazon ECR (staging)"
+        run: |
+          docker tag "$IMAGE_NAME:$TAG_VERSION" "$IMAGE_NAME:staging"
+          docker push "$IMAGE_NAME:$TAG_VERSION"
+          docker push "$IMAGE_NAME:staging"
+
+  push-prod:
+    needs: [push-staging]
+    runs-on: ubuntu-24.04
+    environment: prod
+    steps:
+      - name: "Download artifact (docker image)"
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+
+      - name: "Load docker image"
+        run: |
+          docker load -i ./super_cute_fish.tar
+
+      - name: "Configure AWS credentials"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: "${{ secrets.AWS_ROLE_ARN }}"
+          aws-region: "${{ env.AWS_REGION }}"
+
+      - name: "Amazon ECR login"
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: "Tag and push to Amazon ECR (prod)"
+        run: |
+          docker tag "$IMAGE_NAME:$TAG_VERSION" "$IMAGE_NAME:prod"
+          docker push "$IMAGE_NAME:prod"
