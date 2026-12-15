@@ -8,7 +8,6 @@ import (
 	"pkg"
 	"pkg/failure"
 	"pkg/intercept"
-	"sync"
 	"time"
 	"tsubaki/domain"
 	db "tsubaki/internal/db/sqlc"
@@ -22,6 +21,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc"
 )
 
@@ -129,12 +129,14 @@ func (t *Tsubaki) Run(ctx context.Context) {
 		panic(fmt.Errorf("failed to start River client: %w", err))
 	}
 
-	var wg sync.WaitGroup
-
+	g, errCtx := errgroup.WithContext(ctx)
+	g.SetLimit(1)
 	defer func() {
-		stopCtx, stopCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		stopCtx, stopCancel := context.WithTimeout(errCtx, 10*time.Second)
 		defer stopCancel()
-		wg.Wait()
+		if err := g.Wait(); err != nil {
+			panic(err)
+		}
 		if err := riverClient.Stop(stopCtx); err != nil {
 			err = failure.Wrap("tsubaki.river.client.stop", err)
 			panic(fmt.Errorf("failed to stop River client: %w", err))
@@ -152,25 +154,13 @@ func (t *Tsubaki) Run(ctx context.Context) {
 	grpcServer := grpc.NewServer()
 	pb.RegisterRiskContextServiceServer(grpcServer, handler)
 
-	grpcServerErr := make(chan error, 1)
-
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
+	g.Go(func() error {
 		if err := grpcServer.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-			grpcServerErr <- err
-			return
+			return fmt.Errorf("azami.grpc.server.serve: %v")
 		}
-	}()
+		return nil
+	})
 
-	select {
-	case <-ctx.Done():
-		grpcServer.GracefulStop()
-		wg.Wait()
-		return
-	case err := <-grpcServerErr:
-		wg.Wait()
-		err = failure.Wrap("tsubaki.grpc.server.serve", err)
-		panic(fmt.Errorf("failed to serve gRPC: %w", err))
-	}
+	<-errCtx.Done()
+	grpcServer.GracefulStop()
 }
