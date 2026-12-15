@@ -53,7 +53,7 @@ func (s *Service) do(t *testing.T, method string, endpoint string, body any) *ht
 	return w
 }
 
-func (s *Service) insertCasesClosed(t *testing.T, caseId string) {
+func (s *Service) insertCasesClosed(t *testing.T, caseId string, payload []byte) {
 	ctx := context.Background()
 
 	shaCase := ShaNumber(caseId)
@@ -72,11 +72,11 @@ func (s *Service) insertCasesClosed(t *testing.T, caseId string) {
 				'12345',
 				'mimi12345',
 				'sheena12345',
-				'{"appearance": "extremely cute"}',
-				'PENDING',
+				$2,
+				'OPEN',
 				CURRENT_TIMESTAMP
 			);
-		`, shaCase)
+		`, shaCase, payload)
 	if err != nil {
 		t.Fatalf("failed to insert updated cases closed: %v", err)
 	}

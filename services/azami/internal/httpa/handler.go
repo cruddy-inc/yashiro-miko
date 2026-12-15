@@ -10,7 +10,6 @@ import (
 	"pkg/failure"
 	"pkg/logger"
 
-	"github.com/bytedance/sonic"
 	"go.opentelemetry.io/otel"
 )
 
@@ -23,13 +22,13 @@ func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) {
 	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.handler.start")
 	defer rootSpan.End()
 
-	fetchCtx, fetchSpan := tracer.Start(rootCtx, "cases.closed.pending.fetch")
+	fetchCtx, fetchSpan := tracer.Start(rootCtx, "cases.closed.open.fetch")
 	defer fetchSpan.End()
 
 	records, err := a.Queries.GetUpdatedCasesClosed(fetchCtx)
 	if err != nil {
-		err = failure.Wrap("azami.database.cases.closed.pending.fetch", err)
-		errlog.Database(fetchCtx, nil, "cases_closed_pending_fetch", err)
+		err = failure.Wrap("azami.database.cases.closed.open.fetch", err)
+		errlog.Database(fetchCtx, nil, "cases_closed_open_fetch", err)
 	}
 
 	if len(records) == 0 {
@@ -40,11 +39,11 @@ func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) {
 	for i := 0; i < len(records); i++ {
 		r := records[i]
 
-		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Type", "application/x-protobuf")
 		w.WriteHeader(http.StatusOK)
-		err := sonic.ConfigDefault.NewEncoder(w).Encode(r.Payload)
+		_, err := w.Write(r.Payload)
 		if err != nil {
-			log.Info(fmt.Sprintf("failed to encode provided payload: %s", r.CaseID))
+			log.Info(fmt.Sprintf("failed to write payload to body: %s", r.CaseID))
 			continue
 		}
 

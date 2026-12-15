@@ -2,12 +2,15 @@ package httpa
 
 import (
 	db "azami/internal/db/sqlc"
+	"bytes"
+	"context"
 	"net/http"
+	azamiv1 "pkg/gen/azami/v1"
 	"pkg/testenv"
 	"testing"
 
-	"github.com/bytedance/sonic"
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/protobuf/proto"
 )
 
 func h(t *testing.T) *Service {
@@ -37,40 +40,40 @@ func h(t *testing.T) *Service {
 	return NewService(env.Pool, r)
 }
 
-type Payload struct {
-	Appearance string `json:"appearance"`
-}
-
 func TestCasesClosedHandler(t *testing.T) {
-	cleanPayload := Payload{
-		Appearance: "extremely cute",
-	}
-
-	p, err := sonic.Marshal(cleanPayload)
+	mimi := ShaNumber("mimi")
+	p, err := proto.Marshal(&azamiv1.AnalystCaseResponse{
+		Status: "OPEN",
+		General: &azamiv1.GeneralSection{
+			CaseId: mimi,
+		},
+	})
 	if err != nil {
 		t.Fatalf("failed to marshal payload: %v", err)
 	}
 
-	mimi := ShaNumber("mimi")
 	casePayload := &db.GetUpdatedCasesClosedRow{
 		CaseID:  mimi,
 		Payload: p,
-		Status:  "PENDING",
+		Status:  "OPEN",
 	}
 	invalidPayload := casePayload
-	invalidPayload.Payload = []byte("invalid payload")
+	invalidPayload.Payload = []byte{0xff}
 
 	test := []struct {
 		Name            string
 		ExpectedPayload *db.GetUpdatedCasesClosedRow
+		ExpectedStatus  string
 	}{
 		{
 			Name:            "Successfully manage to update data",
 			ExpectedPayload: casePayload,
+			ExpectedStatus:  "CLOSED",
 		},
 		{
-			Name:            "Fail due to invalid payload",
+			Name:            "Returns opaque payload bytes unchanged",
 			ExpectedPayload: invalidPayload,
+			ExpectedStatus:  "CLOSED",
 		},
 		{
 			Name:            "Fail due to missing data",
@@ -91,11 +94,29 @@ func TestCasesClosedHandler(t *testing.T) {
 		if tt.ExpectedPayload != nil {
 			t.Run(tt.Name, func(t *testing.T) {
 				s := h(t)
-				s.insertCasesClosed(t, "mimi")
+				s.insertCasesClosed(t, "mimi", tt.ExpectedPayload.Payload)
 
-				w := s.do(t, http.MethodPost, "/azami/poll", tt.ExpectedPayload)
+				w := s.do(t, http.MethodPost, "/azami/poll", nil)
 				if w.Code != http.StatusOK {
 					t.Fatalf("expected status code %d, got %d", http.StatusOK, w.Code)
+				}
+				if got := w.Header().Get("Content-Type"); got != "application/x-protobuf" {
+					t.Fatalf("expected content type %q, got %q", "application/x-protobuf", got)
+				}
+				if !bytes.Equal(w.Body.Bytes(), tt.ExpectedPayload.Payload) {
+					t.Fatal("expected response body to contain the stored protobuf payload")
+				}
+
+				var status string
+				err := s.Pool.QueryRow(context.Background(),
+					"SELECT status FROM azami.cases_closed WHERE case_id = $1",
+					tt.ExpectedPayload.CaseID,
+				).Scan(&status)
+				if err != nil {
+					t.Fatalf("failed to get cases closed status: %v", err)
+				}
+				if status != tt.ExpectedStatus {
+					t.Fatalf("expected status %q, got %q", tt.ExpectedStatus, status)
 				}
 			})
 		}
