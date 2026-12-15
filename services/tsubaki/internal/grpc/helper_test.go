@@ -2,17 +2,14 @@ package grpc
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
-	"io"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pkg/crypto"
 	db "tsubaki/internal/db/sqlc"
 	mikov1 "tsubaki/internal/gen/miko/v1"
 )
@@ -42,22 +39,11 @@ func (s *Service) GetPayloadIban(t *testing.T, iban string) string {
 		t.Fatalf("failed to decode secret key: %v", err)
 	}
 
-	block, err := aes.NewCipher(secretKey)
+	ciphertext, err := crypto.EncryptVaultIban(secretKey, iban)
 	if err != nil {
-		t.Fatalf("failed to create AES cipher: %v", err)
+		t.Fatalf("failed to encrypt IBAN: %v", err)
 	}
 
-	aesgcm, err := cipher.NewGCM(block)
-	if err != nil {
-		t.Fatalf("failed to create AES-GCM cipher: %v", err)
-	}
-
-	nonce := make([]byte, aesgcm.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-		t.Fatalf("failed to create AES-GCM nonce: %v", err)
-	}
-
-	ciphertext := aesgcm.Seal(nonce, nonce, []byte(iban), nil)
 	return base64.StdEncoding.EncodeToString(ciphertext)
 }
 

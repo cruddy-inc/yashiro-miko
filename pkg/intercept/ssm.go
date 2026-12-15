@@ -26,7 +26,7 @@ func (f *CurrentOperationFunc) FetchParameter(ssmClient *ssm.Client, ctx context
 }
 
 func (f *CurrentOperationFunc) FormatParameter(name string) string {
-	return f.FormatParameter(name)
+	return f.OnFormatParameter(name)
 }
 
 func (f *CurrentOperationFunc) PutParameter(ssmClient *ssm.Client, ctx context.Context, params []parameter.ParamInsert) error {

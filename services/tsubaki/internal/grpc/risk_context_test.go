@@ -42,8 +42,8 @@ func TestRiskContext(t *testing.T) {
 	_, err = env.Pool.Exec(context.Background(), `
 		INSERT INTO bank.devices (customer_id, device_id, platform, is_trusted)
 		VALUES
-			($1, 'shared-device', 'IOS', TRUE),
-			($2, 'shared-device', 'IOS', FALSE)
+			($1, 'shared-device', 'IOS', FALSE),
+			($2, 'shared-device', 'IOS', TRUE)
 	`, payeeCustomerID, payerCustomerID)
 	if err != nil {
 		t.Fatalf("failed to insert test devices: %v", err)
@@ -53,8 +53,8 @@ func TestRiskContext(t *testing.T) {
 		INSERT INTO bank.sessions (
 			customer_id, device_id, channel, ip, ip_country, is_proxy
 		) VALUES
-			($1, 'shared-device', 'MOBILE_APP', '192.0.2.10', 'DE', TRUE),
-			($2, 'shared-device', 'MOBILE_APP', '192.0.2.10', 'DE', FALSE)
+			($1, 'shared-device', 'MOBILE_APP', '192.0.2.10', 'DE', FALSE),
+			($2, 'shared-device', 'MOBILE_APP', '192.0.2.10', 'DE', TRUE)
 	`, payeeCustomerID, payerCustomerID)
 	if err != nil {
 		t.Fatalf("failed to insert test sessions: %v", err)
@@ -63,7 +63,7 @@ func TestRiskContext(t *testing.T) {
 	_, err = env.Pool.Exec(context.Background(), `
 		INSERT INTO bank.profile_changes (customer_id, field)
 		VALUES ($1, 'PHONE'), ($1, 'EMAIL')
-	`, payeeCustomerID)
+	`, payerCustomerID)
 	if err != nil {
 		t.Fatalf("failed to insert test profile changes: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestRiskContext(t *testing.T) {
 			($1, 'LOGIN_FAILED'),
 			($1, 'MFA_FAILED'),
 			($1, 'PASSWORD_RESET')
-	`, payeeCustomerID)
+	`, payerCustomerID)
 	if err != nil {
 		t.Fatalf("failed to insert test auth events: %v", err)
 	}
@@ -97,9 +97,11 @@ func TestRiskContext(t *testing.T) {
 		PayeeHashedIban: validPayload.PayeeHashedIban,
 		PayerHashedIban: "invalid!",
 	}
+	unknownPayerIban := "RO00" + strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", "")[:16])
+	service.insertCustomerAndAccount(t, "Unrelated Payer", unknownPayerIban)
 	unknownPayerPayload := &mikov1.GetRiskContextRequest{
 		PayeeHashedIban: validPayload.PayeeHashedIban,
-		PayerHashedIban: service.GetPayloadIban(t, "RO00"+strings.ToUpper(strings.ReplaceAll(uuid.NewString(), "-", "")[:16])),
+		PayerHashedIban: service.GetPayloadIban(t, unknownPayerIban),
 	}
 
 	validResponse := &mikov1.FraudEnrichmentContextResponse{
@@ -132,7 +134,7 @@ func TestRiskContext(t *testing.T) {
 	}
 	unknownPayerResponse := &mikov1.FraudEnrichmentContextResponse{
 		PayeeProfile:  validResponse.PayeeProfile,
-		PayerSecurity: validResponse.PayerSecurity,
+		PayerSecurity: &mikov1.PayerSecurityContext{},
 		PayeeNeighborhood: &mikov1.PayeeNeighborhood{
 			CounterpartySummary:     validResponse.PayeeNeighborhood.CounterpartySummary,
 			SharesDeviceWithPayer:   false,
@@ -172,7 +174,7 @@ func TestRiskContext(t *testing.T) {
 			Payload:         invalidPayerPayload,
 		},
 		{
-			Name:             "unknown payer has no neighborhood matches",
+			Name:             "payer without neighborhood matches",
 			Payload:          unknownPayerPayload,
 			ExpectedResponse: unknownPayerResponse,
 		},
