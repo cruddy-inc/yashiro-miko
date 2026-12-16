@@ -1,0 +1,27 @@
+FROM golang:1.26@sha256:f6946db66567acc1497655237e58f06ec3a57478a5e0d67fca29d2ffcf2ea136 AS builder
+
+WORKDIR /app
+
+COPY go.work go.work.sum ./
+COPY pkg/go.mod pkg/go.sum ./pkg/
+COPY services/yaotose/go.mod services/yaotose/go.sum ./services/yaotose/
+COPY services/tsubaki/go.mod services/tsubaki/go.sum ./services/tsubaki/
+COPY services/azami/go.mod services/azami/go.sum ./services/azami/
+COPY services/oumi/go.mod services/oumi/go.sum ./services/oumi/
+
+RUN go work sync && go mod download
+
+ARG CMD_PATH
+ARG SERVICE
+
+COPY pkg/ ./pkg/
+COPY services/ ./services/
+
+WORKDIR /app
+RUN GOOS=linux CGO_ENABLED=0 go build -o ./lovey ${CMD_PATH}
+
+FROM scratch
+
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=builder /app/lovey-${SERVICE} ./service/
+ENTRYPOINT [ "./service/lovey-${SERVICE}" ]

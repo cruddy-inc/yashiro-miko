@@ -1,0 +1,145 @@
+services:
+  db:
+    image: postgres:19.0-alpine@sha256:c11abae8b93955fd349fc6aa13cb13b950b8dd7a9317ed11d48f87446a2e641b
+    container_name: "yashiro-db"
+    restart: unless-stopped
+    volumes:
+      - yashiro_db:/var/lib/postgresql
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DB: "yashiro"
+      POSTGRES_USER: "postgres"
+      PGDATA: "/var/lib/postgresql/19/main"
+    ports:
+      - 5432:5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d $$POSTGRES_DB"]
+      retries: 3
+      interval: 5s
+      timeout: 10s
+    networks:
+      - backend
+  yaotose:
+    build:
+      context: .
+      dockerfile: Dockerfile.golang
+      args:
+        - CMD_PATH=services/yaotose/cmd/yaotose/main.go
+        - SERVICE=yaotose
+    container_name: "yashiro-yaotose"
+    restart: unless-stopped
+    ports:
+      - 8080:8080
+    networks:
+      - backend
+      - telemetry
+    depends_on:
+      - db
+  tsubaki:
+    build:
+      context: .
+      dockerfile: Dockerfile.golang
+      args:
+        - CMD_PATH=services/tsubaki/cmd/tsubaki/main.go
+        - SERVICE=tsubaki
+    container_name: "yashiro-tsubaki"
+    restart: unless-stopped
+    ports:
+      - 50051:50051
+    networks:
+      - backend
+      - telemetry
+    depends_on:
+      - db
+  azami:
+    build:
+      context: .
+      dockerfile: Dockerfile.golang
+      args:
+        - CMD_PATH=services/azami/cmd/azami/main.go
+        - SERVICE=azami
+    container_name: "yashiro-azami"
+    restart: unless-stopped
+    ports:
+      - 8081:8081
+    networks:
+      - backend
+      - telemetry
+    depends_on:
+      - db
+  oumi:
+    build:
+      context: .
+      dockerfile: Dockerfile.golang
+      args:
+        - CMD_PATH=services/oumi/main.go
+        - SERVICE=oumi
+    container_name: "yashiro-oumi"
+    restart: unless-stopped
+    ports:
+      - 50052:50052
+    networks:
+      - backend
+      - telemetry
+    depends_on:
+      - db
+  ## FIND DOCUMENTATION: https://github.com/commercetools/opentelemetry-collector-example/blob/main/docker-compose.yaml
+  otelcol:
+    image: otel/opentelemetry-collector:0.167.0@sha256:5aa3a4501ec3748a48ec7bc1558ce8803d8250f3f859cd8fbc789f3f771dac83
+    restart: unless-stopped
+    container_name: "yashiro-otelcol"
+    ports:
+      - 4318:4318
+    command: ["--config=/etc/otelcol/config.yml"]
+    volumes:
+      - config/otelcol.yaml:/etc/otelcol-config.yml:ro
+    networks:
+      - backend
+      - telemetry
+  loki:
+    container_name: "yashiro-loki"
+    restart: unless-stopped
+    image: grafana/loki:3.6.23@sha256:2ec89e3d043b0d2a869f3db6747a417869cb9ee28b32904615bedc0f4bca87d8
+    networks:
+      - telemetry
+      - ui
+  tempo:
+    container_name: "yashiro-tempo"
+    restart: unless-stopped
+    image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731 
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes:
+      - config/tempo.yaml:/etc/tempo.yaml:ro
+      - yashiro_tempo:/var/tempo
+    networks:
+      - telemetry
+      - ui
+  grafana:
+    image: grafana/grafana-enterprise:13.2-slim@sha256:46297bf82496777d5834e5e76e96ec7ef2d4140fb463872f95078a6297f346ce
+    restart: unless-stopped
+    container_name: "yashiro-grafana"
+    ports:
+      - 3000:3000
+    volumes:
+      - yashiro_grafana:/var/lib/grafana
+      - config/grafana.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    networks:
+      - ui
+
+volumes:
+  yashiro_db:
+  yashiro_grafana:
+  yashiro_tempo:
+
+networks:
+  backend:
+    name: "backend"
+  telemetry:
+    name: "telemetry"
+  ui:
+    name: "ui"
+  
