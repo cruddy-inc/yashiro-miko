@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
+	tcLog "github.com/testcontainers/testcontainers-go/log"
 	"github.com/testcontainers/testcontainers-go/modules/kafka"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
@@ -231,4 +232,8 @@ func NewEnv() (env *Env, err error) {
 		Redis: rdb,
 		Kafka: kfk,
 	}, nil
+}
+
+func init() {
+	tcLog.SetDefault(tcLog.NewNoopLogger())
 }

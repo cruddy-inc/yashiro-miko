@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/log"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -59,6 +60,7 @@ func RunPostgres(ctx context.Context) (*postgres.PostgresContainer, error) {
 		postgres.WithUsername("test"),
 		postgres.WithPassword("inarizushi"),
 		postgres.WithInitScripts(migrationFiles...),
+		testcontainers.WithLogger(log.NewNoopLogger()),
 		testcontainers.WithWaitStrategy(
 			wait.ForLog("database system is ready to accept connections").
 				WithOccurrence(2).WithStartupTimeout(10*time.Second),

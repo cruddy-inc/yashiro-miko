@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/log"
 	"github.com/testcontainers/testcontainers-go/modules/kafka"
 )
 
@@ -11,6 +13,7 @@ func RunKafka(ctx context.Context) (*kafka.KafkaContainer, error) {
 	container, err := kafka.Run(ctx,
 		"confluentinc/cp-kafka:7.8.0",
 		kafka.WithClusterID("test-cluster"),
+		testcontainers.WithLogger(log.NewNoopLogger()),
 	)
 	if err != nil {
 		return nil, err
