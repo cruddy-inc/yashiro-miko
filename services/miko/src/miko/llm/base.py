@@ -15,7 +15,7 @@ class ToolCall(BaseModel):
     args: dict[str, Any]
 
 class Message(BaseModel):
-    role: Literal["tool", "assistant", "system", "user"]
+    role: Literal["tool", "assistant", "system", "user"] 
     content: str | None = None
     tool_call_id: str | None = None
     tool_calls: list[ToolCall] = Field(default_factory=list)
@@ -33,13 +33,9 @@ class Message(BaseModel):
         if self.role != "tool" and self.tool_call_id is not None:
             raise ValueError(f"Role '{self.role}' cannot specify 'tool_call_id'")
 
-        # 2. tool_calls constraints
         if self.role != "assistant" and self.tool_calls:
             raise ValueError(f"Role '{self.role}' cannot contain 'tool_calls'")
 
-        # 3. Content constraints per role
-        if self.role in ("user", "system") and not has_valid_content:
-            raise ValueError(f"Role '{self.role}' requires non-empty text 'content'")
 
         if self.role == "tool" and not has_content_attr:
             raise ValueError("Role 'tool' requires a non-null 'content' payload")
@@ -75,7 +71,7 @@ class ToolSpec(BaseModel):
 
 class LLMRequest(BaseModel):
     model: str
-    messages: list[Message]
+    messages: list[Message] | None = None
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, gt=0)
     top_p: float | None = Field(default=None, gt=0.0, le=1.0)
