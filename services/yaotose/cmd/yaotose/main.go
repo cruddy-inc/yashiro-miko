@@ -115,6 +115,8 @@ func main() {
 		err = failure.Wrap("yaotose.kafka.client.create", err)
 		panic(fmt.Errorf("failed to create Kafka client: %w", err))
 	}
+	defer redisClient.Close()
+	defer kafkaClient.Close()
 
 	y := app.NewYaotose(&pkg.Options{
 		Pool:  pool,

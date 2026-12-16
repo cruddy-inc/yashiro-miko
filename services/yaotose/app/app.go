@@ -36,21 +36,7 @@ func NewYaotose(p *pkg.Options, sub *SubDependencies) *Yaotose {
 	}
 }
 
-func (y *Yaotose) Close() {
-	if y.P.Kafka != nil {
-		y.P.Kafka.Close()
-	}
-	if y.P.Redis != nil {
-		_ = y.P.Redis.Close()
-	}
-	if y.P.Pool != nil {
-		y.P.Pool.Close()
-	}
-}
-
 func (y *Yaotose) Run(ctx context.Context) {
-	defer y.Close()
-
 	queries := db.New(y.P.Pool)
 
 	goCelEng, err := rules.NewEngine(y.Sub.EnginePath)

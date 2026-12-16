@@ -132,7 +132,7 @@ func (t *Tsubaki) Run(ctx context.Context) {
 	g, errCtx := errgroup.WithContext(ctx)
 	g.SetLimit(1)
 	defer func() {
-		stopCtx, stopCancel := context.WithTimeout(errCtx, 10*time.Second)
+		stopCtx, stopCancel := context.WithTimeout(context.WithoutCancel(errCtx), 10*time.Second)
 		defer stopCancel()
 		if err := g.Wait(); err != nil {
 			panic(err)
@@ -156,7 +156,7 @@ func (t *Tsubaki) Run(ctx context.Context) {
 
 	g.Go(func() error {
 		if err := grpcServer.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-			return fmt.Errorf("azami.grpc.server.serve: %v")
+			return fmt.Errorf("azami.grpc.server.serve: %w", err)
 		}
 		return nil
 	})

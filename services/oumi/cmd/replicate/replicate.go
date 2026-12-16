@@ -296,6 +296,12 @@ func NewReplicateCmd() *cobra.Command {
 
 			g, errCtx := errgroup.WithContext(ctx)
 			g.SetLimit(5)
+			defer func() {
+				cancel()
+				if waitErr := g.Wait(); err == nil && waitErr != nil {
+					err = waitErr
+				}
+			}()
 
 			runSafely := func(name string, contx context.Context, s func(ctx context.Context)) (err error) {
 				defer func() {
@@ -393,7 +399,7 @@ func NewReplicateCmd() *cobra.Command {
 			select {
 			case <-finish:
 				return nil
-			case <- errCtx.Done():
+			case <-errCtx.Done():
 				return errCtx.Err()
 			case yaotoseBytes = <-yaotoseChan:
 			}

@@ -115,6 +115,7 @@ func main() {
 		err = failure.Wrap("tsubaki.kafka.client.create", err)
 		panic(fmt.Errorf("failed to create Kafka client: %w", err))
 	}
+	defer kafkaClient.Close()
 
 	migrator, err := rivermigrate.New(riverpgxv5.New(pool), nil)
 	if err != nil {
