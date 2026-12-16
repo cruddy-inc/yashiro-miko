@@ -28,21 +28,7 @@ func NewAzami(p *pkg.Options) *Azami {
 	}
 }
 
-func (a *Azami) Close() {
-	if a.p.Kafka != nil {
-		a.p.Kafka.Close()
-	}
-	if a.p.Redis != nil {
-		_ = a.p.Redis.Close()
-	}
-	if a.p.Pool != nil {
-		a.p.Pool.Close()
-	}
-}
-
 func (a *Azami) Run(ctx context.Context) {
-	defer a.Close()
-
 	queries := db.New(a.p.Pool)
 
 	azami := httpa.New(queries)

@@ -101,6 +101,9 @@ func main() {
 		err = failure.Wrap("azami.database.pool.connection.create", err)
 		panic(fmt.Errorf("failed to create database connection pool: %w", err))
 	}
+	defer pool.Close()
+	defer redisClient.Close()
+	defer kafkaClient.Close()
 
 	a := app.NewAzami(&pkg.Options{
 		Pool:  pool,
