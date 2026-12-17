@@ -116,8 +116,6 @@ npm-debug.log*
 *.tfstate.*
 *.tfplan
 tfplan
-*.tfvars
-*.tfvars.json
 crash.log
 crash.*.log
 override.tf
