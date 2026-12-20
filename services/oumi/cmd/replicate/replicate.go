@@ -9,15 +9,19 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"log/slog"
+	"math/rand"
 	"net/http"
 	"os"
 	odomain "oumi/internal/domain"
 	"oumi/internal/replicate"
+	"oumi/internal/tui"
 	"pkg"
 	"pkg/crypto"
 	"pkg/intercept"
 	"pkg/parameter"
 	"pkg/testenv"
+	"strings"
 	"time"
 	tapp "tsubaki/app"
 	tdomain "tsubaki/domain"
@@ -26,8 +30,10 @@ import (
 	azamiv1 "pkg/gen/azami/v1"
 	yaotosev1 "pkg/gen/yaotose/v1"
 
+	"charm.land/huh/v2/spinner"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/bytedance/sonic"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"golang.org/x/sync/errgroup"
@@ -54,6 +60,8 @@ var dryRun bool
 
 func NewReplicateCmd() *cobra.Command {
 
+	slog.SetDefault(slog.New(slog.DiscardHandler))
+
 	needAzami := countryMismatchScenarios
 	delete(needAzami, "blacklist")
 	needAzami["direct-prompt-injection"] = struct{}{}
@@ -71,21 +79,41 @@ func NewReplicateCmd() *cobra.Command {
 				return nil
 			}
 
-			w := testenv.NewService(true, true, true, true)
-			switch args[0] {
-			case "deformed-data":
-				w = testenv.NewService(false, true, false, false)
-			case "success", "blacklist":
-				w = testenv.NewService(true, true, true, false)
-			}
+			var spinErr error
+			var e *testenv.Env
+			var w *testenv.WithService
+			err = spinner.New().
+				Title("Starting environment...").
+				Type(spinner.Moon).Action(func() {
+				w = testenv.NewService(true, true, true, true)
+				switch args[0] {
+				case "deformed-data":
+					w = testenv.NewService(false, true, false, false)
+				case "success", "blacklist":
+					w = testenv.NewService(true, true, true, false)
+				}
 
-			defer w.Shutdown()
-			if status := w.TestEnv(nil); status != 0 {
-				return fmt.Errorf("failed to start test environment (exit status %d)", status)
+				if status := w.TestEnv(nil); status != 0 {
+					spinErr = fmt.Errorf("failed to start test environment (exit status %d)", status)
+					return
+				}
+				e, err = testenv.NewEnv()
+				if err != nil {
+					spinErr = fmt.Errorf("failed to fetch temporary connections: %v", err)
+					return
+				}
+			}).Run()
+			if w != nil {
+				defer w.Shutdown()
 			}
-			e, err := testenv.NewEnv()
 			if err != nil {
-				return fmt.Errorf("failed to fetch temporary connections: %v", err)
+				return fmt.Errorf("spinner failed: %w", err)
+			}
+			if spinErr != nil {
+				if e != nil {
+					_ = e.Close()
+				}
+				return fmt.Errorf("testenv failed: %w", spinErr)
 			}
 
 			ctx, cancel := context.WithCancel(context.Background())
@@ -338,6 +366,16 @@ func NewReplicateCmd() *cobra.Command {
 			waitCtx, cancelWait := context.WithTimeout(errCtx, 5*time.Second)
 			defer cancelWait()
 
+			services := []string{"yaotose", "tsubaki", "azami", "oumi", "miko"}
+			service := services[rand.Intn(len(services))]
+			emoji := map[string]string{
+				"yaotose": "🐣",
+				"tsubaki": "🌸",
+				"azami":   "🪻",
+				"oumi":    "🐟",
+				"miko":    "🦊",
+			}
+
 			g.Go(func() error {
 				for {
 					healthReq, err := http.NewRequestWithContext(waitCtx, http.MethodGet, "http://localhost:8080/yaotose/health", nil)
@@ -387,7 +425,7 @@ func NewReplicateCmd() *cobra.Command {
 				}
 
 				if !requiresAzami {
-					fmt.Fprintf(os.Stdout, "\n\nsuccessfully passed: %v\n\n", args[0])
+					fmt.Fprintln(os.Stdout, tui.NewColor(service).Render(fmt.Sprintf("%s successfully passed: %v\nyaotose response: %s", emoji[service], args[0], strings.TrimSpace(string(yaotoseBytes)))))
 					finish <- struct{}{}
 				}
 
@@ -466,72 +504,89 @@ func NewReplicateCmd() *cobra.Command {
 				return err
 			}
 
-			fmt.Fprintf(os.Stdout, "\nyaotose response: \n%s\n", string(yaotoseBytes))
-			fmt.Fprintf(os.Stdout, "azami response: \n%s", prototext.Format(&azamiCase))
+			fmt.Fprintln(os.Stdout, "\n"+tui.NewColor("yaotose").Render(fmt.Sprintf("%s yaotose response:", emoji["yaotose"])))
+			fmt.Fprintln(os.Stdout, strings.TrimSpace(string(yaotoseBytes)))
+			fmt.Fprintln(os.Stdout)
 
-			// IMPROVE VIA CHARMBRACELETE, DONT FORGETTTTTTTTT
+			fmt.Fprintln(os.Stdout, "\n"+tui.NewColor("azami").Render(fmt.Sprintf("%s azami response:", emoji["azami"])))
+			fmt.Fprintln(os.Stdout, strings.TrimSpace(prototext.Format(&azamiCase)))
+
 			scanner := bufio.NewScanner(os.Stdin)
 			if scanner.Err() != nil {
 				return fmt.Errorf("failed to get answer from user: %v", scanner.Err())
 			}
 
-			for scanner.Text() != "a" && scanner.Text() != "r" {
-				fmt.Printf("\nDo you want to approve or reject the request [a/r]:\n")
+			body, err := sonic.Marshal(map[string]string{
+				"case_id": caseID,
+			})
+			if err != nil {
+				return fmt.Errorf("failed to marshal approve payload: %v", err)
+			}
+
+			fianlFunc := func(direction string) error {
+				req, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://localhost:8081/azami/%s", direction), bytes.NewBuffer(body))
+				if err != nil {
+					return fmt.Errorf("failed to create http request for azami final decision: %v", err)
+				}
+
+				req.Header.Set("Content-Type", "application/json")
+
+				resp, err := httpClient.Do(req)
+				if err != nil {
+					return fmt.Errorf("failed to get positive response from azami final decision: %v", err)
+				}
+				defer resp.Body.Close()
+
+				if resp.StatusCode != http.StatusOK {
+					return fmt.Errorf("azami final decision returned status %s", resp.Status)
+				}
+
+				finalAnswer, err := io.ReadAll(resp.Body)
+				if err != nil {
+					return fmt.Errorf("failed to read azami final decision response: %v", err)
+				}
+				color := "azami"
+				if direction == "approve" {
+					color = "yaotose"
+				}
+				fmt.Fprintln(os.Stdout, "\n"+tui.NewColor(color).Render(fmt.Sprintf("User got %s: %s", direction+"d", strings.TrimSpace(string(finalAnswer)))))
+				return nil
+			}
+
+			approveBox := tui.YaotoseBox().Render("[a] Approve")
+
+			refuseBox := tui.AzamiBox().Render("[r] Refuse")
+
+			fmt.Fprintln(os.Stdout)
+			fmt.Fprintln(os.Stdout, lipgloss.JoinHorizontal(lipgloss.Top, approveBox, "  ", refuseBox))
+
+			for {
+				fmt.Fprint(os.Stdout, "Choose [a/r]: ")
 
 				if !scanner.Scan() {
+					if err := scanner.Err(); err != nil {
+						return fmt.Errorf("failed to Scan input: %w", err)
+					}
 					return fmt.Errorf("failed to Scan input")
-				}
-
-				body, err := sonic.Marshal(map[string]string{
-					"case_id": caseID,
-				})
-				if err != nil {
-					return fmt.Errorf("failed to marshal approve payload: %v", err)
-				}
-
-				fianlFunc := func(direction string) error {
-					req, err := http.NewRequestWithContext(ctx, http.MethodPost, fmt.Sprintf("http://localhost:8081/azami/%s", direction), bytes.NewBuffer(body))
-					if err != nil {
-						return fmt.Errorf("failed to create http request for azami final decision: %v", err)
-					}
-
-					req.Header.Set("Content-Type", "application/json")
-
-					resp, err := httpClient.Do(req)
-					if err != nil {
-						return fmt.Errorf("failed to get positive response from azami final decision: %v", err)
-					}
-					defer resp.Body.Close()
-
-					if resp.StatusCode != http.StatusOK {
-						return fmt.Errorf("azami final decision returned status %s", resp.Status)
-					}
-
-					finalAnswer, err := io.ReadAll(resp.Body)
-					if err != nil {
-						return fmt.Errorf("failed to read azami final decision response: %v", err)
-					}
-
-					fmt.Fprintf(os.Stdout, "\nUser got %s: %s\n", direction+"d", finalAnswer)
-					return nil
 				}
 
 				switch scanner.Text() {
 				case "a":
-					err := fianlFunc("approve")
-					if err != nil {
+					if err := fianlFunc("approve"); err != nil {
 						return fmt.Errorf("failed to approve the request: %v", err)
 					}
+					os.Exit(0)
+					return nil
 				case "r":
-					err := fianlFunc("refuse")
-					if err != nil {
+					if err := fianlFunc("refuse"); err != nil {
 						return fmt.Errorf("failed to reject the request: %v", err)
 					}
+					os.Exit(0)
+					return nil
 				default:
-					fmt.Fprintf(os.Stdout, "Please, write 'a' to approve, or 'r' to reject")
+					fmt.Fprintln(os.Stdout, "Please, write 'a' to approve, or 'r' to reject")
 				}
 			}
-			return err
 		},
 	}
 
