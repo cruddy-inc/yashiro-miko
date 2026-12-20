@@ -23,5 +23,5 @@ RUN GOOS=linux CGO_ENABLED=0 go build -o ./lovey ${CMD_PATH}
 FROM scratch
 
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-COPY --from=builder /app/lovey-${SERVICE} ./service/
-ENTRYPOINT [ "./service/lovey-${SERVICE}" ]
+COPY --from=builder /app/lovey ./service/
+ENTRYPOINT [ "./service/lovey" ]
