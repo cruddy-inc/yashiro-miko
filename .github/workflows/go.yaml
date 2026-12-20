@@ -30,9 +30,7 @@ permissions:
 
 env:
   GO_VER: "1.26"
-  IMAGE_NAME: "${{ secrets.ECR_REGISTRY }}/${{ secrets.ECR_REPOSITORY }}"
   LANGUAGE: "golang"
-  TAG_VERSION: "${{ github.sha }}"
   AWS_REGION: "eu-north-1"
 
 jobs:
@@ -95,9 +93,118 @@ jobs:
           path: trivy_fs_report.json
           retention-days: 1
 
-  build:
-    if: github.event_name != 'pull_request'
-    needs: [lint, test, trivy-fs]
+  changes:
+    outputs:
+      target: ${{ steps.target.outputs.target }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: "Check out repo code"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Filter unchanged paths"
+        uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            yaotose:
+              - "services/yaotose/**"
+              - "api/proto/yaotose/**"
+              - "pkg/**"
+              - "!pkg/gen/**"
+              - "pkg/gen/yaotose/**"
+              - "!pkg/intercept/**"
+              - "!pkg/testenv/**"
+            tsubaki:
+              - "services/tsubaki/**"
+              - "pkg/**"
+              - "!pkg/intercept/**"
+              - "!pkg/testenv/**"
+              - "!pkg/gen/**"
+            azami:
+              - "services/azami/**"
+              - "pkg/**"
+              - "api/proto/miko/**"
+              - "api/proto/azami/**"
+              - "!pkg/intercept/**"
+              - "!pkg/testenv/**"
+              - "!pkg/gen/yaotose/**"
+            oumi:
+              - "services/oumi/**"
+              - "pkg/**"
+              - "api/**"
+              - "!pkg/errlog/**"
+              - "!pkg/failure/**"
+              - "!pkg/logger/**"
+              - "!pkg/observability/**"
+
+      - name: "Configure AWS credentials"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: "${{ secrets.AWS_ARN }}"
+          aws-region: "${{ env.AWS_REGION }}"
+
+      - name: "Get ECR registry"
+        id: registry
+        run: |
+          ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+          ECR_REGION=${{ env.AWS_REGION }}
+          echo "ecr_registry=${ACCOUNT_ID}.dkr.ecr.${ECR_REGION}.amazonaws.com" >> "$GITHUB_OUTPUT"
+
+      - name: "Assign clean output"
+        id: target
+        env:
+          SHA: ${{ github.sha }}
+          SERVICES_CHANGED: ${{ steps.filter.outputs.changes }}
+          REGISTRY: ${{ steps.registry.outputs.ecr_registry }}
+        run: |
+          TARGET=$(jq -nc \
+          --arg sha "$SHA" \
+          --arg reg "$REGISTRY" \
+          --argjson services "$SERVICES_CHANGED" \
+          '
+            {
+              yaotose: "services/yaotose/cmd/yaotose/main.go",
+              tsubaki: "services/tsubaki/cmd/tsubaki/main.go",
+              azami: "services/azami/cmd/azami/main.go",
+              oumi: "services/oumi/main.go"
+            } as $path |
+            {
+              yaotose: 8080,
+              azami: 8081,
+              tsubaki: 50051,
+              oumi: null
+            } as $port |
+            {
+              yaotose: "http",
+              azami: "http",
+              tsubaki: "grpc",
+              oumi: null
+            } as $app_prot |
+            [
+              $services[] as $ser |
+              {
+                service: $ser,
+                image_sha: "\($reg)/\($ser):\($sha)",
+                cmd_path: $path[$ser],
+                ecr_registry: $reg,
+                port: $port[$ser],
+                app_prot: $app_prot[$ser]
+              }
+            ]
+          ')
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+
+  build-push:
+    needs: [lint, test, trivy-fs, changes]
+    if: needs.changes.outputs.target != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        item: ${{ fromJson(needs.changes.outputs.target) }}
+    outputs:
+      registry: ${{ matrix.item.ecr_registry }}
     runs-on: ubuntu-24.04
     steps:
       - name: "Check out repo"
@@ -106,112 +213,191 @@ jobs:
       - name: "Setup Buildx Engine"
         uses: docker/setup-buildx-action@v3
 
-      - name: "Build image"
+      - name: "Configure AWS credentials"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: "${{ secrets.AWS_ARN }}"
+          aws-region: "${{ env.AWS_REGION }}"
+
+      - name: "Amazon ECR login"
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: "Build ${{ matrix.item.service }} image"
         uses: docker/build-push-action@v6
         with:
           context: .
           file: "Dockerfile.${{ env.LANGUAGE }}"
-          tags: "${{ env.IMAGE_NAME }}:${{ env.TAG_VERSION }}"
-          push: false
-          load: true
+          tags: |
+            ${{ matrix.item.image_sha }}
+          push: true
+          build-args: |
+            SERVICE=${{ matrix.item.service }}
+            CMD_PATH=${{ matrix.item.cmd_path }}
 
-      - name: "Save the image inside a tar file"
-        run: |
-          docker save "${{ env.IMAGE_NAME }}:${{ env.TAG_VERSION }}" -o super_cute_fish.tar
-
-      - name: "Upload artifact (docker image)"
-        uses: actions/upload-artifact@v4
-        with:
-          name: docker-image
-          path: ./super_cute_fish.tar
-          retention-days: 3
-
-  trivy-image:
-    needs: [build]
+  deploy-render:
+    needs: [changes, build-push]
+    if: needs.changes.outputs.target != '[]'
     runs-on: ubuntu-24.04
+    outputs:
+      task_def: ${{ steps.render.outputs.task_def  }}
     steps:
-      - name: "Download artifact (docker image)"
-        uses: actions/download-artifact@v4
+      - name: "Check out repo"
+        uses: actions/checkout@v4
+
+      - name: "Configure AWS credentials"
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          name: docker-image
+          role-to-assume: "${{ secrets.AWS_ARN }}"
+          aws-region: "${{ env.AWS_REGION }}"
 
-      - name: "Load docker image"
+      - name: "Get StagingEcecutionRole"
+        id: exec
         run: |
-          docker load -i ./super_cute_fish.tar
+          EXECUTION_ARN=$(aws iam get-role --role-name ecsStagingExecutionRole --query 'Role.Arn' --output text)
+          echo "exec_arn=$EXECUTION_ARN" >> "$GITHUB_OUTPUT"
 
-      - name: "Download trivy"
+      - name: "Get StagingTaskRole"
+        id: task
         run: |
-          curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+          TASK_ARN=$(aws iam get-role --role-name ecsStagingTaskRole --query 'Role.Arn' --output text)
+          echo "task_arn=$TASK_ARN" >> "$GITHUB_OUTPUT"
 
-      - name: "Run trivy for image report"
+      - name: "Render task definition"
+        id: render
+        env:
+          ITEMS: ${{ needs.changes.outputs.target }}
+          EXEC_ARN: ${{ steps.exec.outputs.exec_arn }}
+          TASK_ARN: ${{ steps.task.outputs.task_arn }}
         run: |
-          trivy image --exit-code 0 --severity HIGH,CRITICAL --ignore-unfixed --format json "${{ env.IMAGE_NAME }}:${{ env.TAG_VERSION }}" -o trivy_image_report.json
+          TARGET=$(jq -c \
+            --argjson items "$ITEMS" \
+            --arg exec_arn "$EXEC_ARN" \
+            --arg task_arn "$TASK_ARN" \
+            '
+              [
+                $items[] as $item
+                | .family = $item.service
+                | .executionRoleArn = $exec_arn
+                | .taskRoleArn = $task_arn
 
-      - name: "Run trivy for exit"
-        run: |
-          trivy image --exit-code 1 --severity CRITICAL --ignore-unfixed "${{ env.IMAGE_NAME }}:${{ env.TAG_VERSION }}"
+                | .containerDefinitions[0] |= (
+                    .name = "yashiro-miko-\($item.service)"
+                    | .image = $item.image_sha
+                    | if $item.port == null then
+                        .portMappings = []
+                      else
+                        .portMappings[0].name = "\($item.service)-port"
+                        | .portMappings[0].containerPort = $item.port
+                        | .portMappings[0].appProtocol = $item.app_prot
+                      end
+                  )
+              ]
+            ' infra/ecs/json/staging.json
+          )
+          echo "task_def=$TARGET" >> "$GITHUB_OUTPUT"
 
-      - name: "Upload artifact (trivy image report)"
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: trivy-image-report
-          path: trivy_image_report.json
-          retention-days: 1
-
-  push-staging:
-    needs: [trivy-image]
+  ## FIND DOCUMENTATION: https://github.com/aws-actions/amazon-ecs-render-task-definition#usage
+  deploy-staging:
+    needs: [deploy-render]
     runs-on: ubuntu-24.04
     environment: staging
+    strategy:
+      fail-fast: false
+      matrix:
+        item: ${{ fromJson(needs.deploy-render.outputs.task_def) }}
     steps:
-      - name: "Download artifact (docker image)"
-        uses: actions/download-artifact@v4
-        with:
-          name: docker-image
-
-      - name: "Load docker image"
-        run: |
-          docker load -i ./super_cute_fish.tar
-
       - name: "Configure AWS credentials"
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: "${{ secrets.AWS_ROLE_ARN }}"
+          role-to-assume: "${{ secrets.AWS_ARN }}"
           aws-region: "${{ env.AWS_REGION }}"
 
-      - name: "Amazon ECR login"
-        uses: aws-actions/amazon-ecr-login@v2
+      - name: Insert rendered definition to file
+        env:
+          TASK_DEF: ${{ toJSON(matrix.item) }}
+          FAMILY: ${{ matrix.item.family }}
+        run: printf '%s\n' "$TASK_DEF" > "./${FAMILY}.json"
 
-      - name: "Tag and push to Amazon ECR (staging)"
-        run: |
-          docker tag "$IMAGE_NAME:$TAG_VERSION" "$IMAGE_NAME:staging"
-          docker push "$IMAGE_NAME:$TAG_VERSION"
-          docker push "$IMAGE_NAME:staging"
+      - name: Render Amazon ECS task definition
+        id: render-web-container
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: "./${{ matrix.item.family }}.json"
+          container-name: ${{ matrix.item.containerDefinitions[0].name }}
+          image: ${{ matrix.item.containerDefinitions[0].image }}
+          environment-variables: "ENVIRONMENT=staging"
 
-  push-prod:
-    needs: [push-staging]
+      - name: Deploy to Amazon ECS service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render-web-container.outputs.task-definition }}
+          service: "yashiro-miko-${{ matrix.item.family }}-staging-service"
+          cluster: "yashiro-miko-services-staging-cluster"
+
+  deploy-prod:
+    needs: [deploy-render]
     runs-on: ubuntu-24.04
     environment: prod
+    strategy:
+      fail-fast: false
+      matrix:
+        item: ${{ fromJson(needs.deploy-render.outputs.task_def) }}
     steps:
-      - name: "Download artifact (docker image)"
-        uses: actions/download-artifact@v4
-        with:
-          name: docker-image
-
-      - name: "Load docker image"
-        run: |
-          docker load -i ./super_cute_fish.tar
-
       - name: "Configure AWS credentials"
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: "${{ secrets.AWS_ROLE_ARN }}"
+          role-to-assume: "${{ secrets.AWS_ARN }}"
           aws-region: "${{ env.AWS_REGION }}"
 
-      - name: "Amazon ECR login"
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: "Tag and push to Amazon ECR (prod)"
+      - name: "Get ProdExecutionArn"
+        id: exec
         run: |
-          docker tag "$IMAGE_NAME:$TAG_VERSION" "$IMAGE_NAME:prod"
-          docker push "$IMAGE_NAME:prod"
+          EXECUTION_ARN=$(aws iam get-role --role-name ecsProdExecutionRole --query 'Role.Arn' --output text)
+          echo "exec_arn=$EXECUTION_ARN" >> "$GITHUB_OUTPUT"
+
+      - name: "Get ProdTaskRole"
+        id: task
+        run: |
+          TASK_ARN=$(aws iam get-role --role-name ecsProdTaskRole --query 'Role.Arn' --output text)
+          echo "task_arn=$TASK_ARN" >> "$GITHUB_OUTPUT"
+
+      - name: "Render ${{ matrix.item.family }} to production"
+        id: prod-render
+        env:
+          TASK_DEF: ${{ toJSON(matrix.item) }}
+          EXEC_ARN: ${{ steps.exec.outputs.exec_arn }}
+          TASK_ARN: ${{ steps.task.outputs.task_arn }}
+        run: |
+          TARGET=$( jq -c \
+            --arg exec "$EXEC_ARN" \
+            --arg task "$TASK_ARN" \
+            '
+              .cpu = "1024"
+              | .memory =  "2048"
+              | .executionRoleArn = $exec
+              | .taskRoleArn = $task
+            ' <<< "$TASK_DEF"
+          )
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+
+      - name: Insert rendered definition to file
+        env:
+          TASK_DEF: ${{ steps.prod-render.outputs.target }}
+          FAMILY: ${{ matrix.item.family }}
+        run: printf '%s\n' "$TASK_DEF" > "./${FAMILY}.json"
+
+      - name: Render Amazon ECS task definition
+        id: render-web-container
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: "./${{ matrix.item.family }}.json"
+          container-name: ${{ matrix.item.containerDefinitions[0].name }}
+          image: ${{ matrix.item.containerDefinitions[0].image }}
+          environment-variables: "ENVIRONMENT=prod"
+
+      - name: Deploy to Amazon ECS service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render-web-container.outputs.task-definition }}
+          service: "yashiro-miko-${{ matrix.item.family }}-prod-service"
+          cluster: "yashiro-miko-services-prod-cluster"
