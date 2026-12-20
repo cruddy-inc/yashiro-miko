@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"pkg"
+	"pkg/client"
 	"pkg/failure"
 	"pkg/parameter"
 	"time"
@@ -15,7 +16,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
-	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 func main() {
@@ -78,6 +78,15 @@ func main() {
 		panic(fmt.Errorf("failed to fetch KAFKA_ADDR from SSM: %w", err))
 	}
 
+	kafkaIAMARN, err := currentOperation.FetchParameter(ssmClient, ctx, parameter.ParamFetch{
+		Name:       currentOperation.FormatParameter("KAFKA_IAM_ARN"),
+		Decryption: true,
+	})
+	if err != nil {
+		err = failure.Wrap("yaotose.parameter.kafka.iam.arn.fetch", err)
+		panic(fmt.Errorf("failed to fetch KAFKA_IAM_ARN from SSM: %w", err))
+	}
+
 	conf, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
 		err = failure.Wrap("yaotose.database.pool.config.parse", err)
@@ -108,14 +117,16 @@ func main() {
 		PoolTimeout:  3 * time.Millisecond,
 	})
 
-	kafkaClient, err := kgo.NewClient(
-		kgo.SeedBrokers(kafkaAddr),
-	)
+	defer redisClient.Close()
+
+	kfk := client.NewKafkaClient(kafkaAddr, kafkaIAMARN)
+
+	kafkaClient, err := kfk.NewKafkaClient(ctx)
 	if err != nil {
 		err = failure.Wrap("yaotose.kafka.client.create", err)
 		panic(fmt.Errorf("failed to create Kafka client: %w", err))
 	}
-	defer redisClient.Close()
+
 	defer kafkaClient.Close()
 
 	y := app.NewYaotose(&pkg.Options{

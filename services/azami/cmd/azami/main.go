@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"pkg"
+	"pkg/client"
 	"pkg/failure"
 	"pkg/parameter"
 	"syscall"
@@ -73,10 +74,19 @@ func main() {
 		err = failure.Wrap("azami.parameter.kafka.address.fetch", err)
 		panic(fmt.Errorf("failed to fetch KAFKA_ADDR from SSM: %w", err))
 	}
+	kafkaIAMARN, err := currentOperation.FetchParameter(ssmClient, ctx, parameter.ParamFetch{
+		Name:       currentOperation.FormatParameter("KAFKA_IAM_ARN"),
+		Decryption: true,
+	})
+	if err != nil {
+		err = failure.Wrap("azami.parameter.kafka.iam.arn.fetch", err)
+		panic(fmt.Errorf("failed to fetch KAFKA_IAM_ARN from SSM: %w", err))
+	}
 
-	kafkaClient, err := kgo.NewClient(
+	kfk := client.NewKafkaClient(kafkaAddr, kafkaIAMARN)
+
+	kafkaClient, err := kfk.NewKafkaClient(ctx,
 		kgo.DisableAutoCommit(),
-		kgo.SeedBrokers(kafkaAddr),
 		kgo.ConsumerGroup("azami"),
 		kgo.ConsumeTopics("cases.closed"),
 	)
