@@ -15,4 +15,5 @@ const (
 	GeneralError            KindType = "general"
 	InternalGeneralError    KindType = "internal_general"
 	RateLimitError          KindType = "rate_limit"
+	SuspiciousError         KindType = "suspicious"
 )

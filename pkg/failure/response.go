@@ -62,6 +62,12 @@ func Response(w http.ResponseWriter, kind KindType) {
 			Message: "Transaction declined. For specific inquiries, please contact our support service.",
 		}
 		status = http.StatusUnprocessableEntity
+	case SuspiciousError:
+		resp = &Resp{
+			Code:    "SUSPICIOUS_ACTIVITY",
+			Message: "Transaction has been stopped due to suspicious activities, please, contact the operator if it's a misunderstanding.",
+		}
+		status = http.StatusForbidden
 	default:
 		resp = &Resp{
 			Code:    "TRANSACTION_FAILED",
