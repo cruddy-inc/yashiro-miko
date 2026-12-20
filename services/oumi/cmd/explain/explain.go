@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"oumi/internal/domain"
+	"oumi/internal/tui"
 
 	"github.com/spf13/cobra"
 )
@@ -17,7 +18,7 @@ func NewExplainCmd() *cobra.Command {
 		Use:          "explain",
 		Short:        "Simply explain how the pointed services work",
 		Long:         "An explanation of how the given services (yaotose/miko/tsubaki/azami) work",
-		ValidArgs:    []cobra.Completion{"yaotose", "miko", "tsubaki", "azami"},
+		ValidArgs:    []cobra.Completion{"yaotose", "miko", "tsubaki", "azami", "oumi"},
 		Args:         cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -26,13 +27,14 @@ func NewExplainCmd() *cobra.Command {
 			}
 
 			topic := args[0]
+			render := tui.NewColor(args[0])
 
 			if short {
-				fmt.Fprintln(os.Stdout, domain.ExplainShort[topic])
+				fmt.Fprintln(os.Stdout, render.Render(domain.ExplainShort[topic]))
 				return nil
 			}
 
-			fmt.Fprintln(os.Stdout, domain.ExplainLong[topic])
+			fmt.Fprintln(os.Stdout, render.Render(domain.ExplainLong[topic]))
 			return nil
 		},
 	}
