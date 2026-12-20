@@ -116,12 +116,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 		// Continue workflow
 	// payee is blacklisted
 	case err == nil:
-		err := failure.Forbidden("transaction", "payee is blacklisted")
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusForbidden)
-		sonic.ConfigStd.NewEncoder(w).Encode(map[string]error{
-			"message": err,
-		})
+		failure.Response(w, failure.ForbiddenError)
 		return
 	// Redis might be down, fallback to postgres
 	default:
@@ -314,7 +309,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	s := sonic.ConfigStd.NewEncoder(w)
+	failure.Response(w, failure.SuspiciousError)
 
 	if verdict.Decision == "ALLOW" {
 		rawBytes, err := sonic.Marshal(r.Body)
@@ -323,13 +318,11 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) {
 			errlog.Json(evalCtx, w, "request_body_marshal", err)
 			return
 		}
+
+		s := sonic.ConfigStd.NewEncoder(w)
 		_ = s.Encode(rawBytes)
 		return
 	}
-
-	_ = s.Encode(map[string]string{
-		"message": "Transaction has been stopped due to suspiciou activities, please, contact the operator if it's a misunderstanding",
-	})
 
 	encryptCtx, encryptSpan := tracer.Start(rootCtx, "iban.encrypt")
 	defer encryptSpan.End()
