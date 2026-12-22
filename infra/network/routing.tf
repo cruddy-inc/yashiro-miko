@@ -21,7 +21,7 @@ resource "aws_route_table" "yashiro-public-rt" {
 }
 
 resource "aws_route_table_association" "yashiro-public-rt-association" {
-  for_each       = toset(var.pub_subnet_cidr)
-  subnet_id      = each.value.id
+  count          = length(var.pub_subnet_cidr)
+  subnet_id      = var.pub_subnet_cidr[count.index].id
   route_table_id = aws_route_table.yashiro-public-rt.id
 }

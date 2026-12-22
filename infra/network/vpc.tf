@@ -20,7 +20,7 @@ resource "aws_subnet" "yashiro-public-subnet" {
   vpc_id = aws_vpc.yashiro-vpc.id
 
   cidr_block           = var.pub_subnet_cidr[count.index]
-  availability_zone_id = data.aws_availability_zones.yashiro-az.zone_ids[count.index]
+  availability_zone_id = data.aws_availability_zones.yashiro-az.names[count.index]
 
   tags = {
     Name = "yashiro-miko-public-${var.env}-${count.index}-subnet"
@@ -32,7 +32,7 @@ resource "aws_subnet" "yashiro-private-subnet" {
   vpc_id = aws_vpc.yashiro-vpc.id
 
   cidr_block           = var.priv_subnet_cidr[count.index]
-  availability_zone_id = data.aws_availability_zones.yashiro-az.id
+  availability_zone_id = data.aws_availability_zones.yashiro-az.names[count.index]
 
   tags = {
     Name = "yashiro-miko-private-${var.env}-${count.index}-subnet"
