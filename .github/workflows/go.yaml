@@ -7,16 +7,14 @@ on:
     paths:
       - "services/**"
       - "pkg/**"
-    paths-ignore:
-      - "services/miko/**"
+      - "!services/miko/**"
   pull_request:
     branches:
       - main
     paths:
       - "services/**"
       - "pkg/**"
-    paths-ignore:
-      - "services/miko/**"
+      - "!services/miko/**"
   workflow_dispatch:
     inputs:
       tag_version:
