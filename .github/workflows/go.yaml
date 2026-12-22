@@ -292,7 +292,7 @@ jobs:
                       end
                   )
               ]
-            ' infra/ecs/json/staging.json
+            ' infra/ecs/json/backend.json
           )
           echo "task_def=$TARGET" >> "$GITHUB_OUTPUT"
 

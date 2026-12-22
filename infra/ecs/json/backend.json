@@ -1,4 +1,5 @@
 {
+  "_documentation": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/example_task_definitions.html#example_task_definition-webserver",
   "family": "SET_IN_CI",
   "networkMode": "awsvpc",
   "requiresCompatibilities": [
