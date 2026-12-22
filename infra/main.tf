@@ -10,11 +10,17 @@ module "network" {
 module "ecs" {
   source = "./ecs"
 
-  env            = var.env
-  vpc            = module.network.yashiro_vpc_id
-  subnet         = module.network.yashiro_subnets_ids
-  security_group = module.network.yashiro_security_group_ids
-  services       = ["yaotose", "tsubaki", "azami", "oumi"]
+  env                 = var.env
+  vpc                 = module.network.yashiro_vpc_id
+  subnet              = module.network.yashiro_subnets_ids
+  security_group      = module.network.yashiro_security_group_ids
+  services            = ["yaotose", "tsubaki", "azami", "oumi"]
+  grafana_db_endpoint = module.non_ecs.grafana_db_endpoint
+  grafana_db_address  = module.non_ecs.grafana_db_address
+  grafana_db_port     = module.non_ecs.grafana_db_port
+  grafana_db_name     = module.non_ecs.grafana_db_name
+  grafana_db_username = module.non_ecs.grafana_db_username
+  grafana_db_password = module.non_ecs.grafana_db_password_arn
 }
 
 module "non_ecs" {
