@@ -1,0 +1,2 @@
+FROM grafana/grafana-enterprise:13.2-slim@sha256:46297bf82496777d5834e5e76e96ec7ef2d4140fb463872f95078a6297f346ce
+COPY --chmod=0644 config/grafana.yaml /etc/grafana/provisioning/datasources/datasources.yaml

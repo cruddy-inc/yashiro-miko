@@ -1,0 +1,14 @@
+## FIND DOCUMENTATION: https://grafana.com/docs/grafana/latest/administration/provisioning/
+apiVersion: 1
+
+datasources:
+  ## FIND DOCUMENTATION: https://grafana.com/docs/grafana/latest/datasources/loki/configure/#provisioning-examples
+  - name: Loki
+    type: loki
+    access: proxy
+    url: ${LOKI_URL}
+    isDefault: true
+  - name: Tempo
+    type: tempo
+    access: proxy
+    url: ${TEMPO_URL}
