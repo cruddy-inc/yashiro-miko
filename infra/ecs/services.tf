@@ -55,3 +55,93 @@ resource "aws_ecs_service" "yashiro-oumi-service" {
     assign_public_ip = false
   }
 }
+
+// === TELEMETRY SERVICES ===
+
+resource "aws_service_discovery_http_namespace" "telemetry" {
+  name = "yashiro-telemetry-${var.env}"
+}
+
+resource "aws_ecs_service" "yashiro-loki-service" {
+  name            = "yashiro-miko-loki-${var.env}-service"
+  cluster         = aws_ecs_cluster.services_cluster.id
+  task_definition = aws_ecs_task_definition.yashiro-telemetry-loki-td.arn
+  launch_type     = "EC2"
+  desired_count   = 1
+
+  network_configuration {
+    subnets          = var.subnet["private"]
+    security_groups  = [var.security_group["telemetry"]]
+    assign_public_ip = false
+  }
+
+  service_connect_configuration {
+    enabled   = true
+    namespace = aws_service_discovery_http_namespace.telemetry.arn
+
+    service {
+      port_name      = "loki-port"
+      discovery_name = "loki"
+      client_alias {
+        dns_name = "loki"
+        port     = 3100
+      }
+    }
+  }
+}
+
+resource "aws_ecs_service" "yashiro-tempo-service" {
+  name            = "yashiro-miko-tempo-${var.env}-service"
+  cluster         = aws_ecs_cluster.services_cluster.id
+  task_definition = aws_ecs_task_definition.yashiro-telemetry-tempo-td.arn
+  launch_type     = "EC2"
+  desired_count   = 1
+
+  network_configuration {
+    subnets          = var.subnet["private"]
+    security_groups  = [var.security_group["telemetry"]]
+    assign_public_ip = false
+  }
+
+  service_connect_configuration {
+    enabled   = true
+    namespace = aws_service_discovery_http_namespace.telemetry.arn
+
+    service {
+      port_name      = "tempo-port"
+      discovery_name = "tempo"
+      client_alias {
+        dns_name = "tempo"
+        port     = 3200
+      }
+    }
+
+    service {
+      port_name      = "tempo-otlp-http"
+      discovery_name = "tempo-otlp"
+      client_alias {
+        dns_name = "tempo-otlp"
+        port     = 4318
+      }
+    }
+  }
+}
+
+resource "aws_ecs_service" "yashiro-grafana-service" {
+  name            = "yashiro-miko-grafana-${var.env}-service"
+  cluster         = aws_ecs_cluster.services_cluster.id
+  task_definition = aws_ecs_task_definition.yashiro-telemetry-grafana-td.arn
+  launch_type     = "EC2"
+  desired_count   = 1
+
+  network_configuration {
+    subnets          = var.subnet["private"]
+    security_groups  = [var.security_group["telemetry-ui"]]
+    assign_public_ip = false
+  }
+
+  service_connect_configuration {
+    enabled   = true
+    namespace = aws_service_discovery_http_namespace.telemetry.arn
+  }
+}
