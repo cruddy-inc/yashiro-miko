@@ -83,7 +83,7 @@ services:
       - telemetry
     depends_on:
       - db
-  ## FIND DOCUMENTATION: https://github.com/commercetools/opentelemetry-collector-example/blob/main/docker-compose.yaml
+## FIND DOCUMENTATION: https://github.com/commercetools/opentelemetry-collector-example/blob/main/docker-compose.yaml
   otelcol:
     image: otel/opentelemetry-collector:0.167.0@sha256:5aa3a4501ec3748a48ec7bc1558ce8803d8250f3f859cd8fbc789f3f771dac83
     restart: unless-stopped
@@ -96,13 +96,18 @@ services:
     networks:
       - backend
       - telemetry
+## FIND DOCUMENTATION: https://hub.docker.com/r/grafana/loki
   loki:
     container_name: "yashiro-loki"
+    command: ["-config.file=/mnt/config/loki-config.yaml"]
     restart: unless-stopped
     image: grafana/loki:3.6.23@sha256:2ec89e3d043b0d2a869f3db6747a417869cb9ee28b32904615bedc0f4bca87d8
+    volumes:
+      - config/loki.yaml:/etc/loki/local-config.yaml
     networks:
       - telemetry
       - ui
+## FIND DOCUMENTATION: https://github.com/grafana/tempo/blob/main/example/docker-compose/single-binary/docker-compose.yaml
   tempo:
     container_name: "yashiro-tempo"
     restart: unless-stopped
@@ -114,6 +119,8 @@ services:
     networks:
       - telemetry
       - ui
+## FIND DOCUMENTATION: https://grafana.com/docs/grafana/latest/setup-grafana/installation/docker/
+## FIND DOCUMENTATION (Conf): https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/
   grafana:
     image: grafana/grafana-enterprise:13.2-slim@sha256:46297bf82496777d5834e5e76e96ec7ef2d4140fb463872f95078a6297f346ce
     restart: unless-stopped
