@@ -119,6 +119,18 @@ services:
     networks:
       - telemetry
       - ui
+## FIND DOCUMENTATION: https://spacelift.io/blog/prometheus-docker-compose
+  prometheus:
+    container_name: "yashiro-prometheus"
+    restart: unless-stopped
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    volumes:
+      - prometheus_data:/prometheus
+    ports:
+      - 9090:9090
+    networks:
+      - telemetry
+      - ui
 ## FIND DOCUMENTATION: https://grafana.com/docs/grafana/latest/setup-grafana/installation/docker/
 ## FIND DOCUMENTATION (Conf): https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/
   grafana:
@@ -141,6 +153,7 @@ volumes:
   yashiro_db:
   yashiro_grafana:
   yashiro_tempo:
+  prometheus_data:
 
 networks:
   backend:
