@@ -5,15 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"pkg"
 	"pkg/failure"
+	httphelper "pkg/http"
 	"pkg/intercept"
+	"pkg/observability"
+	"time"
 	"tsubaki/domain"
 	db "yaotose/internal/db/sqlc"
 	"yaotose/internal/httpy"
 	"yaotose/internal/rules"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -47,34 +52,65 @@ func (y *Yaotose) Run(ctx context.Context) {
 
 	ya := httpy.New(y.Sub.SecretKey, y.P.Redis, queries, y.P.Pool, goCelEng, y.Sub.KafkaSync, y.Sub.Currency)
 
+	reg := observability.NewMetricsRegistry()
+
+	wrap := httphelper.NewHandler(reg)
+
 	r := chi.NewRouter()
 
 	r.Group(func(r chi.Router) {
 		r.Route("/yaotose", func(r chi.Router) {
-			r.Post("/incoming", ya.IncomingTransaction)
 			r.Get("/health", func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusOK)
+			})
+
+			r.Group(func(r chi.Router) {
+				r.Post("/incoming", wrap.WrapHttp("yaotose_incoming", ya.IncomingTransaction))
 			})
 		})
 	})
 
-	server := http.Server{Addr: ":8080", Handler: r}
+	yaotoseServer := http.Server{Addr: ":8080", Handler: r}
+
+	mutxHand := http.NewServeMux()
+	mutxHand.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+
+	metricsServer := http.Server{Addr: ":2112", Handler: mutxHand, ReadHeaderTimeout: 3 * time.Second}
 
 	g, errCtx := errgroup.WithContext(ctx)
-	g.SetLimit(1)
+	g.SetLimit(3)
 
 	g.Go(func() error {
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := yaotoseServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return failure.Wrap("yaotose.http.listen.serve: %v", err)
 		}
 		return nil
 	})
 
-	<-errCtx.Done()
+	g.Go(func() error {
+		if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("yaotose.prometheus.server.serve: %w", err)
+		}
+		return nil
+	})
 
-	err = server.Close()
-	if err != nil {
-		err = failure.Wrap("yaotose.http.server.close", err)
-		panic(fmt.Errorf("failed to close server: %w", err))
+	g.Go(func() error {
+		<-errCtx.Done()
+
+		err = yaotoseServer.Close()
+		if err != nil {
+			err = failure.Wrap("yaotose.http.yaotose.server.close", err)
+			return fmt.Errorf("failed to close server: %w", err)
+		}
+		err = metricsServer.Close()
+		if err != nil {
+			err = failure.Wrap("yaotose.http.metrics.server.close", err)
+			return fmt.Errorf("failed to close server: %w", err)
+		}
+		return nil
+	})
+
+	if err := g.Wait(); err != nil {
+		fmt.Fprintf(os.Stderr, "yaotose.errgroup.wait.check: %v", err)
 	}
 }
