@@ -16,6 +16,9 @@ func SetupLogger(ctx context.Context, serviceName string) (*log.LoggerProvider, 
 		semconv.ServiceName(serviceName),
 		semconv.ServiceVersion("1.0.0"),
 	))
+	if err != nil {
+		return nil, err
+	}
 
 	exporter, err := otlploghttp.New(ctx, otlploghttp.WithInsecure())
 	if err != nil {
