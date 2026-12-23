@@ -27,7 +27,6 @@ func NewKafkaClient(kafkaAddr string, kafkaIAMARN string) *KafkaClient {
 	}
 }
 
-
 // FIND DOCUMENTATION: https://medium.com/@natchanonw281137/kafka-configuration-with-aws-msk-iam-using-franz-go-bb4c1a8b4cc4
 func (k *KafkaClient) NewKafkaClient(ctx context.Context, addOpt ...kgo.Opt) (*kgo.Client, error) {
 	tlsDialer := &tls.Dialer{
@@ -36,7 +35,6 @@ func (k *KafkaClient) NewKafkaClient(ctx context.Context, addOpt ...kgo.Opt) (*k
 	opts := []kgo.Opt{
 		kgo.SeedBrokers(k.KafkaAddr),
 		kgo.Dialer(tlsDialer.DialContext),
-		
 	}
 
 	if len(addOpt) > 0 {
@@ -45,7 +43,7 @@ func (k *KafkaClient) NewKafkaClient(ctx context.Context, addOpt ...kgo.Opt) (*k
 
 	cfg, err := config.LoadDefaultConfig(ctx)
 	if err != nil {
-		err = failure.Wrap("yaotose.aws.config.load", err)
+		err = failure.Wrap("kafka.aws.config.load", err)
 		return nil, fmt.Errorf("failed to load AWS config: %w", err)
 	}
 
@@ -55,7 +53,7 @@ func (k *KafkaClient) NewKafkaClient(ctx context.Context, addOpt ...kgo.Opt) (*k
 	opts = append(opts, kgo.SASL(aws.ManagedStreamingIAM(func(ctx context.Context) (aws.Auth, error) {
 		credentials, err := appCreds.Retrieve(ctx)
 		if err != nil {
-			err = failure.Wrap("yaotose.aws.sts.credentials.retrieve", err)
+			err = failure.Wrap("kafka.aws.sts.credentials.retrieve", err)
 			return aws.Auth{}, fmt.Errorf("failed to retrieve AWS credentials: %w", err)
 		}
 		return aws.Auth{
