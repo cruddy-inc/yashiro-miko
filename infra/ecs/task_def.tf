@@ -3,6 +3,35 @@ data "aws_ecs_task_definition" "yashiro-services-td" {
   task_definition = var.services[count.index]
 }
 
+resource "aws_ecs_task_definition" "yashiro-telemetry-otelcol-td" {
+  family                   = "yashiro-miko-${var.env}-otelcol"
+  requires_compatibilities = ["EC2"]
+  network_mode             = "awsvpc"
+  cpu                      = local.cpu
+  memory                   = local.memory
+  execution_role_arn       = local.execution_role_arn
+  task_role_arn            = local.task_role_arn
+
+  container_definitions = jsonencode([
+    {
+      name                   = "yashiro-miko-${var.env}-otelcol"
+      image                  = "${local.registry}/yashiro-miko-otelcol:latest"
+      essential              = true
+      readonlyRootFilesystem = true
+      command                = ["--config=/etc/otelcol/config.yml"]
+
+      portMappings = [
+        {
+          name          = "otelcol-otlp-http"
+          containerPort = 4318
+          appProtocol   = "http"
+          protocol      = "tcp"
+        }
+      ]
+    }
+  ])
+}
+
 resource "aws_ecs_task_definition" "yashiro-telemetry-tempo-td" {
   family                   = "yashiro-miko-${var.env}-tempo"
   requires_compatibilities = ["EC2"]
@@ -86,6 +115,47 @@ resource "aws_ecs_task_definition" "yashiro-telemetry-loki-td" {
         {
           sourceVolume  = "loki-data"
           containerPath = "/loki"
+          readOnly      = false
+        }
+      ]
+    }
+  ])
+}
+
+resource "aws_ecs_task_definition" "yashiro-telemetry-prometheus-td" {
+  family                   = "yashiro-miko-${var.env}-prometheus"
+  requires_compatibilities = ["EC2"]
+  network_mode             = "awsvpc"
+  cpu                      = local.cpu
+  memory                   = local.memory
+  execution_role_arn       = local.execution_role_arn
+  task_role_arn            = local.task_role_arn
+
+  volume {
+    name = "prometheus-data"
+  }
+
+  container_definitions = jsonencode([
+    {
+      name                   = "yashiro-miko-${var.env}-prometheus"
+      image                  = "${local.registry}/yashiro-miko-prometheus:latest"
+      essential              = true
+      readonlyRootFilesystem = true
+      command                = ["--config.file=/etc/prometheus/prometheus.yml", "--web.enable-remote-write-receiver", "--storage.tsdb.path=/prometheus"]
+
+      portMappings = [
+        {
+          name          = "prometheus-port"
+          containerPort = 9090
+          appProtocol   = "http"
+          protocol      = "tcp"
+        }
+      ]
+
+      mountPoints = [
+        {
+          sourceVolume  = "prometheus-data"
+          containerPath = "/prometheus"
           readOnly      = false
         }
       ]

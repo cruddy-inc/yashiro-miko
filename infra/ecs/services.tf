@@ -1,3 +1,7 @@
+resource "aws_service_discovery_http_namespace" "yashiro-sd" {
+  name = "yashiro-${var.env}"
+}
+
 resource "aws_ecs_service" "yashiro-yaotose-service" {
   name            = "yashiro-miko-yaotose-${var.env}-service"
   cluster         = aws_ecs_cluster.services_cluster.id
@@ -12,6 +16,20 @@ resource "aws_ecs_service" "yashiro-yaotose-service" {
     assign_public_ip = true
   }
 
+  service_connect_configuration {
+    namespace = aws_service_discovery_http_namespace.yashiro-sd.arn
+    enabled   = true
+
+    service {
+      port_name      = "yaotose-port"
+      discovery_name = "yaotose"
+      client_alias {
+        dns_name = "yaotose"
+        port     = 8080
+      }
+    }
+  }
+
   lifecycle {
     ignore_changes = [task_definition]
   }
@@ -23,10 +41,30 @@ resource "aws_ecs_service" "yashiro-tsubaki-service" {
   task_definition = data.aws_ecs_task_definition.yashiro-services-td[1].arn
   desired_count   = var.env == "prod" ? 2 : 1
 
+  launch_type = "FARGATE"
+
   network_configuration {
     subnets          = var.subnet["private"]
     security_groups  = [var.security_group["private-backend"]]
     assign_public_ip = false
+  }
+
+  service_connect_configuration {
+    namespace = aws_service_discovery_http_namespace.yashiro-sd.arn
+    enabled   = true
+
+    service {
+      port_name      = "tsubaki-port"
+      discovery_name = "tsubaki"
+      client_alias {
+        dns_name = "tsubaki"
+        port     = 50051
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [task_definition]
   }
 }
 
@@ -36,10 +74,30 @@ resource "aws_ecs_service" "yashiro-azami-service" {
   task_definition = data.aws_ecs_task_definition.yashiro-services-td[2].arn
   desired_count   = 1
 
+  launch_type = "FARGATE"
+
   network_configuration {
     subnets          = var.subnet["private"]
     security_groups  = [var.security_group["private-backend"]]
     assign_public_ip = false
+  }
+
+  service_connect_configuration {
+    namespace = aws_service_discovery_http_namespace.yashiro-sd.arn
+    enabled   = true
+
+    service {
+      port_name      = "azami-port"
+      discovery_name = "azami"
+      client_alias {
+        dns_name = "azami"
+        port     = 8081
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [task_definition]
   }
 }
 
@@ -49,17 +107,47 @@ resource "aws_ecs_service" "yashiro-oumi-service" {
   task_definition = data.aws_ecs_task_definition.yashiro-services-td[3].arn
   desired_count   = 1
 
+  launch_type = "FARGATE"
+
   network_configuration {
     subnets          = var.subnet["private"]
     security_groups  = [var.security_group["private-backend"]]
     assign_public_ip = false
   }
+
+  lifecycle {
+    ignore_changes = [task_definition]
+  }
 }
 
 // === TELEMETRY SERVICES ===
 
-resource "aws_service_discovery_http_namespace" "telemetry" {
-  name = "yashiro-telemetry-${var.env}"
+resource "aws_ecs_service" "yashiro-otelcol-service" {
+  name            = "yashiro-miko-otelcol-${var.env}-service"
+  cluster         = aws_ecs_cluster.services_cluster.id
+  task_definition = aws_ecs_task_definition.yashiro-telemetry-otelcol-td.arn
+  launch_type     = "EC2"
+  desired_count   = 1
+
+  network_configuration {
+    subnets          = [var.subnet["private"]]
+    security_groups  = [var.security_group["telemetry-bridge"]]
+    assign_public_ip = false
+  }
+
+  service_connect_configuration {
+    enabled   = true
+    namespace = aws_service_discovery_http_namespace.yashiro-sd.arn
+
+    service {
+      port_name      = "otelcol-otlp-http"
+      discovery_name = "otelcol-otlp"
+      client_alias {
+        dns_name = "otelcol-otlp"
+        port     = 4318
+      }
+    }
+  }
 }
 
 resource "aws_ecs_service" "yashiro-loki-service" {
@@ -77,7 +165,7 @@ resource "aws_ecs_service" "yashiro-loki-service" {
 
   service_connect_configuration {
     enabled   = true
-    namespace = aws_service_discovery_http_namespace.telemetry.arn
+    namespace = aws_service_discovery_http_namespace.yashiro-sd.arn
 
     service {
       port_name      = "loki-port"
@@ -105,7 +193,7 @@ resource "aws_ecs_service" "yashiro-tempo-service" {
 
   service_connect_configuration {
     enabled   = true
-    namespace = aws_service_discovery_http_namespace.telemetry.arn
+    namespace = aws_service_discovery_http_namespace.yashiro-sd.arn
 
     service {
       port_name      = "tempo-port"
@@ -127,6 +215,35 @@ resource "aws_ecs_service" "yashiro-tempo-service" {
   }
 }
 
+resource "aws_ecs_service" "yashiro-prometheus-service" {
+  name            = "yashiro-miko-prometheus-${var.env}-service"
+  cluster         = aws_ecs_cluster.services_cluster.id
+  task_definition = aws_ecs_task_definition.yashiro-telemetry-prometheus-td.arn
+  launch_type     = "EC2"
+  desired_count   = 1
+
+  network_configuration {
+    subnets          = var.subnet["private"]
+    security_groups  = [var.security_group["telemetry"]]
+    assign_public_ip = false
+  }
+
+  service_connect_configuration {
+    enabled   = true
+    namespace = aws_service_discovery_http_namespace.yashiro-sd.arn
+
+    service {
+      port_name      = "prometheus-port"
+      discovery_name = "prometheus"
+      client_alias {
+        dns_name = "prometheus"
+        port     = 9090
+      }
+    }
+  }
+
+}
+
 resource "aws_ecs_service" "yashiro-grafana-service" {
   name            = "yashiro-miko-grafana-${var.env}-service"
   cluster         = aws_ecs_cluster.services_cluster.id
@@ -142,6 +259,6 @@ resource "aws_ecs_service" "yashiro-grafana-service" {
 
   service_connect_configuration {
     enabled   = true
-    namespace = aws_service_discovery_http_namespace.telemetry.arn
+    namespace = aws_service_discovery_http_namespace.yashiro-sd.arn
   }
 }
