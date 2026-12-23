@@ -9,18 +9,18 @@ import (
 	"net/http"
 	"pkg/errlog"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 	"time"
 
 	"github.com/bytedance/sonic"
 	"go.opentelemetry.io/otel"
 )
 
-func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
+func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) bool {
 	var decision domain.Decision
 	ctx := context.Background()
 	log := slog.With(slog.String("op", "cases_closed_approve"))
-	ctx = logger.SetLogger(ctx, log)
+	ctx = observability.SetLogger(ctx, log)
 
 	pipe := d.Redis.TxPipeline()
 
@@ -33,15 +33,14 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 
 	if err := sonic.ConfigDefault.NewDecoder(req.Body).Decode(&decision); err != nil {
 		err = failure.Wrap("azami.json.cases.closed.request.decode", err)
-		errlog.Json(requestCtx, w, "cases_closed_request_decode", err)
-		return
+		return errlog.Json(requestCtx, w, "cases_closed_request_decode", err)
 	}
 
 	if req.Header.Get("Content-Type") != "application/json" {
 		err := failure.Invalid("header", "'Content-Type' is not 'application/json'")
 		err = failure.Wrap("azami.http.cases.closed.header.check", err)
 		errlog.Resource(requestCtx, w, "cases_closed_header_check", failure.InvalidError, err)
-		return
+		return false
 	}
 
 	databaseCtx, databaseSpan := tracer.Start(rootCtx, "cases.closed.finalized.fetch")
@@ -50,8 +49,7 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 	item, err := d.Queries.GetFinalizedCasesClosed(databaseCtx, decision.CaseID)
 	if err != nil {
 		err = failure.Wrap("azami.database.cases.closed.finalized.fetch", err)
-		errlog.Database(databaseCtx, w, "cases_closed_finalized_fetch", err)
-		return
+		return errlog.Database(databaseCtx, w, "cases_closed_finalized_fetch", err)
 	}
 
 	var amount int64 = 1
@@ -71,8 +69,7 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 	_, err = pipe.Exec(redisCtx)
 	if err != nil {
 		err = failure.Wrap("azami.redis.cases.closed.finalized.lpipeline", err)
-		errlog.Redis(redisCtx, nil, "cases_closed_finalized_lpipeline", err)
-		return
+		return errlog.Redis(redisCtx, nil, "cases_closed_finalized_lpipeline", err)
 	}
 
 	err = d.Queries.InsertPayerPayee(databaseCtx, db.InsertPayerPayeeParams{
@@ -83,8 +80,7 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 	})
 	if err != nil {
 		err = failure.Wrap("azami.database.cases.closed.finalized.payer.payee.insert", err)
-		errlog.Database(databaseCtx, w, "cases_closed_finalized_payer_payee_insert", err)
-		return
+		return errlog.Database(databaseCtx, w, "cases_closed_finalized_payer_payee_insert", err)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -93,4 +89,5 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) {
 		"case_id": decision.CaseID,
 		"status":  "APPROVED",
 	})
+	return false
 }

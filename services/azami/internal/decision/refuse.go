@@ -8,18 +8,18 @@ import (
 	"net/http"
 	"pkg/errlog"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 	"time"
 
 	"github.com/bytedance/sonic"
 	"go.opentelemetry.io/otel"
 )
 
-func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
+func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) bool {
 	var decision domain.Decision
 	ctx := context.Background()
 	log := slog.With(slog.String("op", "cases_closed_refuse"))
-	ctx = logger.SetLogger(ctx, log)
+	ctx = observability.SetLogger(ctx, log)
 
 	tracer := otel.Tracer("azami/internal/decision")
 	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.refuse.start")
@@ -30,8 +30,7 @@ func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
 
 	if err := sonic.ConfigDefault.NewDecoder(req.Body).Decode(&decision); err != nil {
 		err = failure.Wrap("azami.json.cases.closed.request.decode", err)
-		errlog.Json(requestCtx, w, "cases_closed_request_decode", err)
-		return
+		return errlog.Json(requestCtx, w, "cases_closed_request_decode", err)
 	}
 
 	databaseCtx, databaseSpan := tracer.Start(rootCtx, "cases.closed.finalized.fetch")
@@ -40,8 +39,7 @@ func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
 	item, err := d.Queries.GetFinalizedCasesClosed(databaseCtx, decision.CaseID)
 	if err != nil {
 		err = failure.Wrap("azami.database.cases.closed.finalized.fetch", err)
-		errlog.Database(databaseCtx, w, "cases_closed_finalized_fetch", err)
-		return
+		return errlog.Database(databaseCtx, w, "cases_closed_finalized_fetch", err)
 	}
 
 	var data map[string]any
@@ -65,8 +63,7 @@ func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
 	})
 	if err != nil {
 		err = failure.Wrap("azami.database.cases.closed.finalized.blacklist.insert", err)
-		errlog.Database(databaseCtx, w, "cases_closed_finalized_blacklist_insert", err)
-		return
+		return errlog.Database(databaseCtx, w, "cases_closed_finalized_blacklist_insert", err)
 	}
 
 	redisCtx, redisSpan := tracer.Start(rootCtx, "cases.closed.finalized.blacklist.insert")
@@ -75,8 +72,7 @@ func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
 	_, err = d.Redis.Set(redisCtx, "yaotose:payee:blacklist:"+item.PayeeIbanHash, 1, 24*time.Hour).Result()
 	if err != nil {
 		err = failure.Wrap("azami.redis.cases.closed.finalized.blacklist.insert", err)
-		errlog.Redis(redisCtx, w, "cases_closed_finalized_blacklist_insert", err)
-		return
+		return errlog.Redis(redisCtx, w, "cases_closed_finalized_blacklist_insert", err)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -85,4 +81,5 @@ func (d *Decision) Refuse(w http.ResponseWriter, req *http.Request) {
 		"case_id": decision.CaseID,
 		"status":  "REFUSED",
 	})
+	return false
 }

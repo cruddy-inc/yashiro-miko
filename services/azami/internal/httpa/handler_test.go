@@ -6,6 +6,8 @@ import (
 	"context"
 	"net/http"
 	azamiv1 "pkg/gen/azami/v1"
+	httphelper "pkg/http"
+	"pkg/observability"
 	"pkg/testenv"
 	"testing"
 
@@ -30,10 +32,12 @@ func h(t *testing.T) *Service {
 
 	a := New(queries)
 
+	reg := observability.NewMetricsRegistry()
+	wrap := httphelper.NewHandler(reg)
 	r := chi.NewRouter()
 	r.Group(func(r chi.Router) {
 		r.Route("/azami", func(r chi.Router) {
-			r.Post("/poll", a.CasesClosedHandler)
+			r.Post("/poll", wrap.WrapHttp("azami_poll", a.CasesClosedHandler))
 		})
 	})
 

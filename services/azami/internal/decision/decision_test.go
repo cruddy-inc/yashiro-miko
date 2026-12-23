@@ -4,6 +4,8 @@ import (
 	db "azami/internal/db/sqlc"
 	"azami/internal/domain"
 	"net/http"
+	httphelper "pkg/http"
+	"pkg/observability"
 	"pkg/testenv"
 	"strings"
 	"testing"
@@ -27,12 +29,14 @@ func ar(t *testing.T) *Service {
 	queries := db.New(env.Pool)
 
 	d := New(queries, env.Redis)
+	reg := observability.NewMetricsRegistry()
+	wrap := httphelper.NewHandler(reg)
 	r := chi.NewRouter()
 
 	r.Group(func(r chi.Router) {
 		r.Route("/azami", func(r chi.Router) {
-			r.Post("/approve", d.Approve)
-			r.Post("/refuse", d.Refuse)
+			r.Post("/approve", wrap.WrapHttp("azami_approve", d.Approve))
+			r.Post("/refuse", wrap.WrapHttp("azami_refuse", d.Refuse))
 		})
 	})
 

@@ -8,16 +8,16 @@ import (
 	"net/http"
 	"pkg/errlog"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 
 	"go.opentelemetry.io/otel"
 )
 
-func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) {
+func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) bool {
 	tracer := otel.Tracer("azami/internal/httpa")
 	ctx := context.Background()
 	log := slog.With(slog.String("op", "cases_closed_handler"))
-	ctx = logger.SetLogger(ctx, log)
+	ctx = observability.SetLogger(ctx, log)
 
 	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.handler.start")
 	defer rootSpan.End()
@@ -25,15 +25,16 @@ func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) {
 	fetchCtx, fetchSpan := tracer.Start(rootCtx, "cases.closed.open.fetch")
 	defer fetchSpan.End()
 
+	var failed bool
 	records, err := a.Queries.GetUpdatedCasesClosed(fetchCtx)
 	if err != nil {
 		err = failure.Wrap("azami.database.cases.closed.open.fetch", err)
-		errlog.Database(fetchCtx, nil, "cases_closed_open_fetch", err)
+		failed = errlog.Database(fetchCtx, nil, "cases_closed_open_fetch", err)
 	}
 
 	if len(records) == 0 {
 		w.WriteHeader(http.StatusNoContent)
-		return
+		return failed
 	}
 
 	for i := 0; i < len(records); i++ {
@@ -43,10 +44,14 @@ func (a *Azami) CasesClosedHandler(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, err := w.Write(r.Payload)
 		if err != nil {
+			failed = true
 			log.Info(fmt.Sprintf("failed to write payload to body: %s", r.CaseID))
 			continue
 		}
 
-		_ = a.Queries.FinalizeCasesClosed(ctx, r.CaseID)
+		if err := a.Queries.FinalizeCasesClosed(ctx, r.CaseID); err != nil {
+			failed = errlog.Database(fetchCtx, nil, "cases_closed_finalize", err) || failed
+		}
 	}
+	return failed
 }
