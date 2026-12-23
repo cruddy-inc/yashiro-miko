@@ -9,7 +9,7 @@ import (
 	"pkg/errlog"
 	"pkg/failure"
 	"pkg/intercept"
-	"pkg/logger"
+	"pkg/observability"
 	"pkg/parameter"
 	"strconv"
 	"time"
@@ -22,12 +22,17 @@ import (
 
 type KeyRerollWorker struct {
 	river.WorkerDefaults[KeyRerollArgs]
+	Metrics          *observability.Metrics
 	Secret           intercept.StoreLoader[domain.Reroll]
 	SSMClient        *ssm.Client
 	CurrentOperation intercept.CurrentOperation
 }
 
 func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs]) error {
+	return k.Metrics.Run(ctx, k.work)
+}
+
+func (k *KeyRerollWorker) work(ctx context.Context) (bool, error) {
 	tracer := otel.Tracer("tsubaki/internal/jobs/reroll")
 	rootCtx, rootSpan := tracer.Start(ctx, "key.reroll.start")
 	defer rootSpan.End()
@@ -38,7 +43,7 @@ func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs
 		if _, err := rand.Read(s); err != nil {
 			err = failure.Wrap("tsubaki.crypto.secret.key.bytes.generate", err)
 			errlog.Resource(rootCtx, nil, "secret_key_bytes_generate", failure.GenerationError, err)
-			return err
+			return false, err
 		}
 		fallbackData := &domain.Reroll{
 			PreviousSecretKey: "",
@@ -58,12 +63,12 @@ func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs
 	}
 
 	if data.ExpiresAt > time.Now().Unix() {
-		return nil
+		return false, nil
 	}
 
 	previousKey := data.CurrentSecretKey
 	log := slog.With(slog.String("op", "key_reroll"))
-	ctx = logger.SetLogger(ctx, log)
+	ctx = observability.SetLogger(ctx, log)
 
 	validateCtx, validateSpan := tracer.Start(rootCtx, "secret.key.version.validate")
 	defer validateSpan.End()
@@ -72,7 +77,7 @@ func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs
 		err := failure.Invalid("secret_key_version", "invalid secret key version format")
 		err = failure.Wrap("tsubaki.crypto.secret.key.version.validate", err)
 		errlog.Resource(validateCtx, nil, "secret_key_version_validate", failure.InvalidError, err)
-		return err
+		return false, err
 	}
 
 	generateCtx, generateSpan := tracer.Start(rootCtx, "secret.key.bytes.generate")
@@ -82,7 +87,7 @@ func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs
 	if _, err := rand.Read(b); err != nil {
 		err = failure.Wrap("tsubaki.crypto.secret.key.bytes.generate", err)
 		errlog.Resource(generateCtx, nil, "secret_key_bytes_generate", failure.GenerationError, err)
-		return err
+		return false, err
 	}
 	newSecretKey := hex.EncodeToString(b)
 
@@ -106,7 +111,7 @@ func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs
 	if err != nil {
 		err = failure.Wrap("tsubaki.crypto.secret.key.version.parse", err)
 		errlog.Resource(upgradeCtx, nil, "secret_key_version_parse", failure.MalformedError, err)
-		return err
+		return false, err
 	}
 	date := time.Now()
 
@@ -140,8 +145,7 @@ func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs
 	})
 	if err != nil {
 		err = failure.Wrap("tsubaki.ssm.secret.key.data.insert", err)
-		errlog.Internal(insertCtx, nil, "secret_key_data_insert", failure.InternalGeneralError, err)
-		return err
+		return errlog.Internal(insertCtx, nil, "secret_key_data_insert", failure.InternalGeneralError, err), err
 	}
 
 	k.Secret.Store(&domain.Reroll{
@@ -152,5 +156,5 @@ func (k *KeyRerollWorker) Work(ctx context.Context, job *river.Job[KeyRerollArgs
 		ExpiresAt:         time.Now().Add(720 * time.Hour).Unix(),
 	})
 
-	return nil
+	return false, nil
 }

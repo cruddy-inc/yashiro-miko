@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"pkg/errlog"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 	db "tsubaki/internal/db/sqlc"
 
 	"github.com/riverqueue/river"
@@ -14,12 +14,17 @@ import (
 
 type CasesClosedWorker struct {
 	river.WorkerDefaults[CasesClosedArgs]
+	Metrics *observability.Metrics
 	Queries *db.Queries
 }
 
 func (c *CasesClosedWorker) Work(ctx context.Context, job *river.Job[CasesClosedArgs]) error {
+	return c.Metrics.Run(ctx, c.work)
+}
+
+func (c *CasesClosedWorker) work(ctx context.Context) (bool, error) {
 	log := slog.With(slog.String("op", "cases_closed_worker"))
-	ctx = logger.SetLogger(ctx, log)
+	ctx = observability.SetLogger(ctx, log)
 
 	tracer := otel.Tracer("tsubaki/internal/jobs/cases_closed")
 
@@ -32,9 +37,8 @@ func (c *CasesClosedWorker) Work(ctx context.Context, job *river.Job[CasesClosed
 	err := c.Queries.DeleteExpiredCasesClosed(fetchCtx)
 	if err != nil {
 		err = failure.Wrap("tsubaki.cases.closed.expired.delete", err)
-		errlog.Internal(fetchCtx, nil, "expired_delete", failure.InternalGeneralError, err)
-		return err
+		return errlog.Internal(fetchCtx, nil, "expired_delete", failure.InternalGeneralError, err), err
 	}
 
-	return nil
+	return false, nil
 }
