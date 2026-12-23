@@ -265,7 +265,7 @@ resource "aws_vpc_security_group_ingress_rule" "telemetry_bridge_ingress_public_
   security_group_id            = aws_security_group.yashiro-telemetry-bridge.id
   referenced_security_group_id = aws_security_group.yashiro-public-backend.id
   ip_protocol                  = "tcp"
-  from_port                    = 4317
+  from_port                    = 4318
   to_port                      = 4318
   description                  = "allow otlp traffic from public backend"
 }
@@ -274,7 +274,7 @@ resource "aws_vpc_security_group_ingress_rule" "telemetry_bridge_ingress_private
   security_group_id            = aws_security_group.yashiro-telemetry-bridge.id
   referenced_security_group_id = aws_security_group.yashiro-private-backend.id
   ip_protocol                  = "tcp"
-  from_port                    = 4317
+  from_port                    = 4318
   to_port                      = 4318
   description                  = "allow otlp traffic from private backend"
 }
@@ -297,7 +297,16 @@ resource "aws_vpc_security_group_egress_rule" "telemetry_bridge_tempo_egress" {
   description                  = "allow otel collector to push traces to tempo"
 }
 
-// === INGRESS/EGRESS TELEMETRY (Loki & Tempo) ===
+resource "aws_vpc_security_group_egress_rule" "telemetry_bridge_prometheus_egress" {
+  security_group_id            = aws_security_group.yashiro-telemetry-bridge.id
+  referenced_security_group_id = aws_security_group.yashiro-telemetry.id
+  ip_protocol                  = "tcp"
+  from_port                    = 9090
+  to_port                      = 9090
+  description                  = "allow otel collector to push metrics to prometheus"
+}
+
+// === INGRESS/EGRESS TELEMETRY (Loki & Tempo & Prometheus) ===
 
 resource "aws_vpc_security_group_ingress_rule" "telemetry_loki_from_otel_ingress" {
   security_group_id            = aws_security_group.yashiro-telemetry.id
@@ -335,6 +344,24 @@ resource "aws_vpc_security_group_ingress_rule" "telemetry_tempo_from_grafana_ing
   description                  = "allow tempo to accept queries from grafana"
 }
 
+resource "aws_vpc_security_group_ingress_rule" "telemetry_prometheus_from_otel_ingress" {
+  security_group_id            = aws_security_group.yashiro-telemetry.id
+  referenced_security_group_id = aws_security_group.yashiro-telemetry-bridge.id
+  ip_protocol                  = "tcp"
+  from_port                    = 9090
+  to_port                      = 9090
+  description                  = "allow prometheus to receive metrics from otel collector"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "telemetry_prometheus_from_grafana_ingress" {
+  security_group_id            = aws_security_group.yashiro-telemetry.id
+  referenced_security_group_id = aws_security_group.yashiro-telemetry-ui.id
+  ip_protocol                  = "tcp"
+  from_port                    = 9090
+  to_port                      = 9090
+  description                  = "allow prometheus to accept queries from grafana"
+}
+
 // === INGRESS/EGRESS TELEMETRY UI (Grafana) ===
 
 resource "aws_vpc_security_group_ingress_rule" "telemetry_ui_grafana_ingress" {
@@ -362,4 +389,13 @@ resource "aws_vpc_security_group_egress_rule" "telemetry_ui_tempo_egress" {
   from_port                    = 3200
   to_port                      = 3200
   description                  = "allow grafana to query tempo"
+}
+
+resource "aws_vpc_security_group_egress_rule" "telemetry_ui_prometheus_egress" {
+  security_group_id            = aws_security_group.yashiro-telemetry-ui.id
+  referenced_security_group_id = aws_security_group.yashiro-telemetry.id
+  ip_protocol                  = "tcp"
+  from_port                    = 9090
+  to_port                      = 9090
+  description                  = "allow grafana to query prometheus"
 }
