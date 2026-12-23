@@ -6,15 +6,19 @@ import (
 	"azami/internal/decision"
 	"azami/internal/httpa"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"pkg"
 	"pkg/failure"
+	httphelper "pkg/http"
+	"pkg/observability"
 	"time"
 
 	"github.com/go-chi/chi/middleware"
 	"github.com/go-chi/chi/v5"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -36,24 +40,32 @@ func (a *Azami) Run(ctx context.Context) {
 	decision := decision.New(queries, a.p.Redis)
 
 	g, errCtx := errgroup.WithContext(ctx)
-	g.SetLimit(2)
+	g.SetLimit(4)
 
+	reg := observability.NewMetricsRegistry()
+	pollMetrics := observability.NewMetricsDeclaration(false, "azami_cases_closed_poll").NewMetrics(reg)
+	wrap := httphelper.NewHandler(reg)
 	r := chi.NewRouter()
 
 	r.Use(middleware.Recoverer)
 	r.Group(func(r chi.Router) {
 		r.Route("/azami", func(r chi.Router) {
-			r.Post("/poll", azami.CasesClosedHandler)
-			r.Post("/approve", decision.Approve)
-			r.Post("/refuse", decision.Refuse)
+			r.Post("/poll", wrap.WrapHttp("azami_poll", azami.CasesClosedHandler))
+			r.Post("/approve", wrap.WrapHttp("azami_approve", decision.Approve))
+			r.Post("/refuse", wrap.WrapHttp("azami_refuse", decision.Refuse))
 		})
 	})
 
 	g.Go(func() error {
 		for {
-			if err := consumer.CasesClosedPoll(errCtx); err != nil && errCtx.Err() == nil {
-				fmt.Fprintf(os.Stderr, "azami cases-closed consumer failed: %v\n", err)
+			err := pollMetrics.Run(errCtx, consumer.CasesClosedPoll)
+			if errCtx.Err() != nil {
+				return nil
 			}
+			if err == nil {
+				continue
+			}
+			fmt.Fprintf(os.Stderr, "azami cases-closed consumer failed: %v\n", err)
 			tick := time.NewTimer(500 * time.Millisecond)
 			select {
 			case <-errCtx.Done():
@@ -61,7 +73,6 @@ func (a *Azami) Run(ctx context.Context) {
 				return nil
 			case <-tick.C:
 			}
-			continue
 		}
 	})
 
@@ -73,11 +84,22 @@ func (a *Azami) Run(ctx context.Context) {
 		}
 		return nil
 	})
-	<-errCtx.Done()
-	if err := server.Close(); err != nil {
-		err = failure.Wrap("azami.http.server.close", err)
-		panic(fmt.Errorf("failed to close azami server: %w", err))
-	}
+
+	metricsMux := http.NewServeMux()
+	metricsMux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+	metricsServer := http.Server{Addr: ":2112", Handler: metricsMux, ReadHeaderTimeout: 3 * time.Second}
+
+	g.Go(func() error {
+		if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("azami.prometheus.server.serve: %w", err)
+		}
+		return nil
+	})
+
+	g.Go(func() error {
+		<-errCtx.Done()
+		return errors.Join(server.Close(), metricsServer.Close())
+	})
 
 	if err := g.Wait(); err != nil {
 		panic(err)

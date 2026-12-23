@@ -1,4 +1,4 @@
-package cmd
+package main
 
 import (
 	"azami/app"
@@ -9,6 +9,7 @@ import (
 	"pkg"
 	"pkg/client"
 	"pkg/failure"
+	"pkg/observability"
 	"pkg/parameter"
 	"syscall"
 
@@ -22,6 +23,12 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	shutdownLogger, err := observability.NewLogger(ctx, "azami")
+	if err != nil {
+		panic(fmt.Errorf("failed to initialize logger: %w", err))
+	}
+	defer shutdownLogger()
 
 	awsConf, err := config.LoadDefaultConfig(ctx)
 	if err != nil {
