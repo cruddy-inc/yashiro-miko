@@ -10,6 +10,7 @@ import (
 	"testing"
 )
 
+// DONE WITH THE HELP OF AI:
 func TestNewLoggerFlushesOnShutdown(t *testing.T) {
 	previous := slog.Default()
 	defer slog.SetDefault(previous)

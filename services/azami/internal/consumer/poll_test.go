@@ -7,6 +7,7 @@ import (
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
+// DONE WITH THE HELP OF AI:
 func TestCasesClosedPollDistinguishesShutdownFromFetchFailure(t *testing.T) {
 	client, err := kgo.NewClient()
 	if err != nil {
