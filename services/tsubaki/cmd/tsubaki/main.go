@@ -1,4 +1,4 @@
-package tsubaki
+package main
 
 import (
 	"context"
@@ -6,9 +6,12 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"pkg"
 	"pkg/failure"
+	"pkg/observability"
 	"pkg/parameter"
+	"syscall"
 	"time"
 	"tsubaki/app"
 	"tsubaki/domain"
@@ -22,7 +25,14 @@ import (
 )
 
 func main() {
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	shutdownLogger, err := observability.NewLogger(ctx, "tsubaki")
+	if err != nil {
+		panic(fmt.Errorf("failed to initialize logger: %w", err))
+	}
+	defer shutdownLogger()
 
 	httpClient := http.Client{
 		Timeout: 30 * time.Second,

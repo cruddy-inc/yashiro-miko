@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"pkg"
 	"pkg/failure"
 	"pkg/intercept"
+	"pkg/observability"
 	"time"
 	"tsubaki/domain"
 	db "tsubaki/internal/db/sqlc"
@@ -19,6 +21,7 @@ import (
 	"tsubaki/internal/jobs/reroll"
 
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"golang.org/x/sync/errgroup"
@@ -82,21 +85,26 @@ func (t *Tsubaki) Run(ctx context.Context) {
 		),
 	}
 
+	reg := observability.NewMetricsRegistry()
 	workers := river.NewWorkers()
 	keyRerollWorker := &reroll.KeyRerollWorker{
+		Metrics:          observability.NewMetricsDeclaration(false, "tsubaki_key_reroll").NewMetrics(reg),
 		Secret:           t.sub.Reroll,
 		SSMClient:        t.sub.SsmClient,
 		CurrentOperation: t.sub.CurrentOperation,
 	}
 	casesOpenedOutboxWorker := &kafka.CasesOpenedOutboxWorker{
+		Metrics: observability.NewMetricsDeclaration(false, "tsubaki_cases_opened_outbox").NewMetrics(reg),
 		Queries: queries,
 		Kafka:   t.p.Kafka,
 	}
 	currencyWorker := &currency.CurrencyTrackWorker{
+		Metrics:    observability.NewMetricsDeclaration(false, "tsubaki_currency_track").NewMetrics(reg),
 		HttpClient: t.sub.HttpClient,
 		Rates:      t.sub.Currency,
 	}
 	casesClosedWorker := &casesclosed.CasesClosedWorker{
+		Metrics: observability.NewMetricsDeclaration(false, "tsubaki_cases_closed").NewMetrics(reg),
 		Queries: queries,
 	}
 
@@ -130,13 +138,10 @@ func (t *Tsubaki) Run(ctx context.Context) {
 	}
 
 	g, errCtx := errgroup.WithContext(ctx)
-	g.SetLimit(1)
+	g.SetLimit(3)
 	defer func() {
 		stopCtx, stopCancel := context.WithTimeout(context.WithoutCancel(errCtx), 10*time.Second)
 		defer stopCancel()
-		if err := g.Wait(); err != nil {
-			panic(err)
-		}
 		if err := riverClient.Stop(stopCtx); err != nil {
 			err = failure.Wrap("tsubaki.river.client.stop", err)
 			panic(fmt.Errorf("failed to stop River client: %w", err))
@@ -151,16 +156,36 @@ func (t *Tsubaki) Run(ctx context.Context) {
 	}
 
 	handler := tsubakigrpc.New(queries, t.sub.SecretKey)
+	handler.Metrics = observability.NewMetricsDeclaration(true, "tsubaki_risk_context").NewMetrics(reg)
 	grpcServer := grpc.NewServer()
 	pb.RegisterRiskContextServiceServer(grpcServer, handler)
 
+	metricsMux := http.NewServeMux()
+	metricsMux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
+	metricsServer := http.Server{Addr: ":2112", Handler: metricsMux, ReadHeaderTimeout: 3 * time.Second}
+
 	g.Go(func() error {
-		if err := grpcServer.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
-			return fmt.Errorf("azami.grpc.server.serve: %w", err)
+		if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			return fmt.Errorf("tsubaki.prometheus.server.serve: %w", err)
 		}
 		return nil
 	})
 
-	<-errCtx.Done()
-	grpcServer.GracefulStop()
+	g.Go(func() error {
+		if err := grpcServer.Serve(lis); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+			return fmt.Errorf("tsubaki.grpc.server.serve: %w", err)
+		}
+		return nil
+	})
+
+	g.Go(func() error {
+		<-errCtx.Done()
+		err := metricsServer.Close()
+		grpcServer.GracefulStop()
+		return err
+	})
+
+	if err := g.Wait(); err != nil {
+		panic(err)
+	}
 }
