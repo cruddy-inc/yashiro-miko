@@ -2,7 +2,9 @@ package httpy
 
 import (
 	"net/http"
+	httphelper "pkg/http"
 	"pkg/intercept"
+	"pkg/observability"
 	"pkg/testenv"
 	"testing"
 	"time"
@@ -48,10 +50,12 @@ func h(t *testing.T) *Service {
 		}
 	}))
 
+	reg := observability.NewMetricsRegistry()
+	wrap := httphelper.NewHandler(reg)
 	r := chi.NewRouter()
 	r.Group(func(r chi.Router) {
 		r.Route("/yaotose", func(r chi.Router) {
-			r.Post("/incoming", y.IncomingTransaction)
+			r.Post("/incoming", wrap.WrapHttp("yaotose_incoming", y.IncomingTransaction))
 		})
 	})
 
