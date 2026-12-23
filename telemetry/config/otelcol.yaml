@@ -1,8 +1,6 @@
 receivers:
   otlp:
     protocols:
-      grpc:
-        endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
 
@@ -26,14 +24,19 @@ exporters:
       initial_interval: 3s
       max_interval: 10s
   otlphttp/tempo:
-    endpoint: http://tempo:4318
+    endpoint: http://tempo-otlp:4318
     tls:
       insecure: true
     retry_on_failure:
       enabled: true
       initial_interval: 3s
       max_interval: 10s
-
+  ## FIND DOCUMENTATION: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/exporter/prometheusremotewriteexporter/README.md
+  prometheus_remote_write:
+    http:
+      endpoint: "http://prometheus:9090/api/v1/write"
+      tls:
+        insecure: true
 service:
   pipelines:
     logs:
@@ -44,3 +47,7 @@ service:
       receivers: [otlp]
       processors: [memory_limiter, batch]
       exporters: [otlphttp/tempo]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [prometheus_remote_write]
