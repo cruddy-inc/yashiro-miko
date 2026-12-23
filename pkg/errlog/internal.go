@@ -4,15 +4,15 @@ import (
 	"context"
 	"net/http"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 	"strings"
 
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func Internal(ctx context.Context, w http.ResponseWriter, subject string, kind failure.KindType, err error) {
-	logger := logger.GetLogger(ctx)
+func Internal(ctx context.Context, w http.ResponseWriter, subject string, kind failure.KindType, err error) bool {
+	logger := observability.GetLogger(ctx)
 	subjectMsg := strings.ReplaceAll(subject, "_", " ")
 	span := trace.SpanFromContext(ctx)
 
@@ -51,4 +51,6 @@ func Internal(ctx context.Context, w http.ResponseWriter, subject string, kind f
 		span.RecordError(err)
 		span.SetStatus(codes.Error, code)
 	}
+
+	return failed
 }

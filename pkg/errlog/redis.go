@@ -5,16 +5,16 @@ import (
 	"errors"
 	"net/http"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 
 	"github.com/redis/go-redis/v9"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func Redis(ctx context.Context, w http.ResponseWriter, subject string, err error) {
+func Redis(ctx context.Context, w http.ResponseWriter, subject string, err error) bool {
 
-	logger := logger.GetLogger(ctx)
+	logger := observability.GetLogger(ctx)
 	span := trace.SpanFromContext(ctx)
 	red, isRedisError := errors.AsType[redis.Error](err)
 
@@ -77,4 +77,6 @@ func Redis(ctx context.Context, w http.ResponseWriter, subject string, err error
 		span.RecordError(err)
 		span.SetStatus(codes.Error, code)
 	}
+
+	return failed
 }

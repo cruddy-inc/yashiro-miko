@@ -4,12 +4,12 @@ import (
 	"context"
 	"net/http"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 	"strings"
 )
 
 func Resource(ctx context.Context, w http.ResponseWriter, subject string, kind failure.KindType, err error) {
-	logger := logger.GetLogger(ctx)
+	logger := observability.GetLogger(ctx)
 	subjectMsg := strings.ReplaceAll(subject, "_", " ")
 
 	switch kind {

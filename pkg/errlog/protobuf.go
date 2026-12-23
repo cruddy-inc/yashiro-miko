@@ -5,15 +5,15 @@ import (
 	"errors"
 	"net/http"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/protobuf/proto"
 )
 
-func Protobuf(ctx context.Context, w http.ResponseWriter, subject string, err error) {
-	logger := logger.GetLogger(ctx)
+func Protobuf(ctx context.Context, w http.ResponseWriter, subject string, err error) bool {
+	logger := observability.GetLogger(ctx)
 	span := trace.SpanFromContext(ctx)
 
 	var code string
@@ -39,4 +39,6 @@ func Protobuf(ctx context.Context, w http.ResponseWriter, subject string, err er
 		span.SetStatus(codes.Error, code)
 		span.RecordError(err)
 	}
+
+	return failed
 }

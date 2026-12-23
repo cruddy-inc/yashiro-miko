@@ -4,17 +4,17 @@ import (
 	"context"
 	"net/http"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 	"strings"
 
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func General(ctx context.Context, w http.ResponseWriter, subject string, kind failure.KindType, err error) {
+func General(ctx context.Context, w http.ResponseWriter, subject string, kind failure.KindType, err error) bool {
 	span := trace.SpanFromContext(ctx)
 	subjectMsg := strings.ReplaceAll(subject, "_", " ")
-	logger := logger.GetLogger(ctx)
+	logger := observability.GetLogger(ctx)
 	switch kind {
 	case failure.GeneralError:
 		logger.WarnContext(ctx,
@@ -32,5 +32,7 @@ func General(ctx context.Context, w http.ResponseWriter, subject string, kind fa
 			"code", subject+"_failed",
 		)
 		failure.Response(w, failure.InternalGeneralError)
+		return true
 	}
+	return false
 }

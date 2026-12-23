@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -14,8 +14,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-func Database(ctx context.Context, w http.ResponseWriter, subject string, err error) {
-	logger := logger.GetLogger(ctx)
+func Database(ctx context.Context, w http.ResponseWriter, subject string, err error) bool {
+	logger := observability.GetLogger(ctx)
 	span := trace.SpanFromContext(ctx)
 	pgErr, isPgErr := errors.AsType[*pgconn.PgError](err)
 
@@ -167,4 +167,6 @@ func Database(ctx context.Context, w http.ResponseWriter, subject string, err er
 		span.RecordError(err)
 		span.SetStatus(codes.Error, code)
 	}
+
+	return failed
 }

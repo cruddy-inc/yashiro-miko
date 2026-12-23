@@ -5,15 +5,15 @@ import (
 	"errors"
 	"net/http"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 )
 
-func Kafka(ctx context.Context, w http.ResponseWriter, subject string, err error) {
-	logger := logger.GetLogger(ctx)
+func Kafka(ctx context.Context, w http.ResponseWriter, subject string, err error) bool {
+	logger := observability.GetLogger(ctx)
 	span := trace.SpanFromContext(ctx)
 
 	errDataLoss, isDataLoss := errors.AsType[*kgo.ErrDataLoss](err)
@@ -89,4 +89,6 @@ func Kafka(ctx context.Context, w http.ResponseWriter, subject string, err error
 		span.SetStatus(codes.Error, code)
 		span.RecordError(err)
 	}
+
+	return failed
 }
