@@ -8,18 +8,26 @@ import (
 	"pkg/crypto"
 	"pkg/errlog"
 	"pkg/failure"
-	"pkg/logger"
+	"pkg/observability"
+	"time"
 	db "tsubaki/internal/db/sqlc"
 	mikov1 "tsubaki/internal/gen/miko/v1"
 
 	"go.opentelemetry.io/otel"
 )
 
-func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextRequest) (*mikov1.FraudEnrichmentContextResponse, error) {
+func (t *Tsubaki) GetRiskContext(ctx context.Context, req *mikov1.GetRiskContextRequest) (*mikov1.FraudEnrichmentContextResponse, error) {
+	start := time.Now()
+	resp, failed, err := t.riskContext(ctx, req)
+	t.Metrics.Observe(start, failed)
+	return resp, err
+}
+
+func (t *Tsubaki) riskContext(ctx context.Context, req *mikov1.GetRiskContextRequest) (*mikov1.FraudEnrichmentContextResponse, bool, error) {
 	tracer := otel.Tracer("tsubaki/internal/grpc")
 
 	log := slog.With(slog.String("op", "risk_context"))
-	ctx = logger.SetLogger(ctx, log)
+	ctx = observability.SetLogger(ctx, log)
 
 	rootCtx, rootSpan := tracer.Start(ctx, "risk.context.start")
 	defer rootSpan.End()
@@ -30,7 +38,7 @@ func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 		err := failure.EmptyValue("iban_hash")
 		err = failure.Wrap("tsubaki.grpc.iban.hash.check", err)
 		errlog.Resource(verifyCtx, nil, "iban_hash_check", failure.EmptyValueError, err)
-		return nil, err
+		return nil, false, err
 	}
 
 	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "risk.context.iban.hash.normalize")
@@ -39,34 +47,33 @@ func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 	if err != nil {
 		err = failure.Wrap("tsubaki.grpc.payee.iban.hash.cipher.decode", err)
 		errlog.Resource(normalizeCtx, nil, "payee_iban_hash_cipher_decode", failure.MalformedError, err)
-		return nil, err
+		return nil, false, err
 	}
 
 	payerCipherBytes, err := base64.StdEncoding.DecodeString(req.PayerHashedIban)
 	if err != nil {
 		err = failure.Wrap("tsubaki.grpc.payer.iban.hash.cipher.decode", err)
 		errlog.Resource(normalizeCtx, nil, "payer_iban_hash_cipher_decode", failure.MalformedError, err)
-		return nil, err
+		return nil, false, err
 	}
 
 	secretKey, err := hex.DecodeString(t.SecretKey)
 	if err != nil {
 		err = failure.Wrap("tsubaki.grpc.secret.key.decode", err)
-		errlog.Internal(normalizeCtx, nil, "secret_key_decode", failure.InternalGeneralError, err)
-		return nil, err
+		return nil, errlog.Internal(normalizeCtx, nil, "secret_key_decode", failure.InternalGeneralError, err), err
 	}
 
 	payeeRawIban, err := crypto.Decrypt(string(secretKey), payeeCipherBytes)
 	if err != nil {
 		err = failure.Wrap("tsubaki.grpc.payee.iban.hash.decrypt", err)
 		errlog.Resource(normalizeCtx, nil, "payee_iban_hash_decrypt", failure.MalformedError, err)
-		return nil, err
+		return nil, false, err
 	}
 	payerRawIban, err := crypto.Decrypt(string(secretKey), payerCipherBytes)
 	if err != nil {
 		err = failure.Wrap("tsubaki.grpc.payer.iban.hash.decrypt", err)
 		errlog.Resource(normalizeCtx, nil, "payer_iban_hash_decrypt", failure.MalformedError, err)
-		return nil, err
+		return nil, false, err
 	}
 
 	databaseCtx, databaseSpan := tracer.Start(rootCtx, "risk.context.database.fetch")
@@ -74,14 +81,12 @@ func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 	payeeProfile, err := t.Queries.GetPayeeProfile(databaseCtx, payeeRawIban)
 	if err != nil {
 		err = failure.Wrap("tsubaki.database.payee.profile.fetch", err)
-		errlog.Database(databaseCtx, nil, "payee_profile_fetch", err)
-		return nil, err
+		return nil, errlog.Database(databaseCtx, nil, "payee_profile_fetch", err), err
 	}
 	payerSecurityContext, err := t.Queries.GetPayerSecurityContext(databaseCtx, payerRawIban)
 	if err != nil {
 		err = failure.Wrap("tsubaki.database.payer.security.context.fetch", err)
-		errlog.Database(databaseCtx, nil, "payer_security_context_fetch", err)
-		return nil, err
+		return nil, errlog.Database(databaseCtx, nil, "payer_security_context_fetch", err), err
 	}
 	payeeNeighborhood, err := t.Queries.GetPayeeNeighborhood(databaseCtx, db.GetPayeeNeighborhoodParams{
 		PayeeIban: payeeRawIban,
@@ -89,8 +94,7 @@ func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 	})
 	if err != nil {
 		err = failure.Wrap("tsubaki.database.payee.neighborhood.fetch", err)
-		errlog.Database(databaseCtx, nil, "payee_neighborhood_fetch", err)
-		return nil, err
+		return nil, errlog.Database(databaseCtx, nil, "payee_neighborhood_fetch", err), err
 	}
 
 	return &mikov1.FraudEnrichmentContextResponse{
@@ -121,5 +125,5 @@ func (t *Tsubaki) RiskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 			SharesDeviceWithPayer:   payeeNeighborhood.SharesDeviceWithPayer,
 			SharesIpSubnetWithPayer: payeeNeighborhood.SharesIpSubnetWithPayer,
 		},
-	}, nil
+	}, false, nil
 }

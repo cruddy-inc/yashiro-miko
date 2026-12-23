@@ -28,7 +28,7 @@ func NewService(pool *pgxpool.Pool, secretKey string) *Service {
 
 func (s *Service) do(t *testing.T, request *mikov1.GetRiskContextRequest) (*mikov1.FraudEnrichmentContextResponse, error) {
 	t.Helper()
-	return New(db.New(s.Pool), s.SecretKey).RiskContext(context.Background(), request)
+	return New(db.New(s.Pool), s.SecretKey).GetRiskContext(context.Background(), request)
 }
 
 func (s *Service) GetPayloadIban(t *testing.T, iban string) string {
