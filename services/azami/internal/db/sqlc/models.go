@@ -5,6 +5,8 @@
 package db
 
 import (
+	"net/netip"
+
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -17,6 +19,138 @@ type AzamiCasesClosed struct {
 	Payload       []byte
 	Status        string
 	CreatedAt     pgtype.Timestamptz
+}
+
+type BankAccount struct {
+	AccountID                pgtype.UUID
+	CustomerID               pgtype.UUID
+	Iban                     string
+	Currency                 string
+	AccountType              string
+	Status                   string
+	OpenedAt                 pgtype.Timestamptz
+	ClosedAt                 pgtype.Timestamptz
+	BookedBalanceMinor       int64
+	AvailableBalanceMinor    int64
+	OverdraftLimitMinor      int64
+	DailyTransferLimitMinor  int64
+	InstantPaymentLimitMinor int64
+}
+
+type BankAuthEvent struct {
+	EventID    int64
+	CustomerID pgtype.UUID
+	DeviceID   *string
+	OccurredAt pgtype.Timestamptz
+	EventType  string
+	Ip         *netip.Addr
+	IpCountry  *string
+}
+
+type BankBeneficiary struct {
+	BeneficiaryID  pgtype.UUID
+	CustomerID     pgtype.UUID
+	Name           string
+	Iban           string
+	Bic            *string
+	Nickname       *string
+	AddedAt        pgtype.Timestamptz
+	AddedSessionID pgtype.UUID
+	VopResult      *string
+	Status         string
+	LastUsedAt     pgtype.Timestamptz
+}
+
+type BankCustomer struct {
+	CustomerID                   pgtype.UUID
+	CustomerType                 string
+	FullName                     string
+	DateOfBirth                  pgtype.Date
+	Country                      string
+	Email                        *string
+	PhoneE164                    *string
+	Segment                      string
+	KycStatus                    string
+	KycRiskRating                string
+	IsPep                        bool
+	Occupation                   *string
+	ExpectedMonthlyTurnoverMinor *int64
+	OnboardedAt                  pgtype.Timestamptz
+	Status                       string
+}
+
+type BankDevice struct {
+	CustomerID  pgtype.UUID
+	DeviceID    string
+	Platform    string
+	OsVersion   *string
+	AppVersion  *string
+	FirstSeenAt pgtype.Timestamptz
+	LastSeenAt  pgtype.Timestamptz
+	BoundAt     pgtype.Timestamptz
+	IsTrusted   bool
+}
+
+type BankPaymentOrder struct {
+	PaymentID       pgtype.UUID
+	DebtorAccountID pgtype.UUID
+	CreditorName    string
+	CreditorIban    string
+	CreditorBic     *string
+	AmountMinor     int64
+	Currency        string
+	Scheme          string
+	EndToEndID      string
+	RemittanceInfo  *string
+	SessionID       pgtype.UUID
+	RequestedAt     pgtype.Timestamptz
+	Status          string
+	StatusReason    *string
+	ExecutedAt      pgtype.Timestamptz
+}
+
+type BankProfileChange struct {
+	ChangeID     int64
+	CustomerID   pgtype.UUID
+	Field        string
+	OldValueHash *string
+	NewValueHash *string
+	ChangedAt    pgtype.Timestamptz
+	SessionID    pgtype.UUID
+}
+
+type BankSession struct {
+	SessionID  pgtype.UUID
+	CustomerID pgtype.UUID
+	DeviceID   string
+	Channel    string
+	StartedAt  pgtype.Timestamptz
+	EndedAt    pgtype.Timestamptz
+	Ip         *netip.Addr
+	IpCountry  *string
+	IsProxy    bool
+	AuthMethod *string
+}
+
+type BankTransaction struct {
+	TxnID             pgtype.UUID
+	AccountID         pgtype.UUID
+	PaymentID         pgtype.UUID
+	BookedAt          pgtype.Timestamptz
+	BookingDate       pgtype.Date
+	ValueDate         pgtype.Date
+	Direction         string
+	AmountMinor       int64
+	Currency          string
+	BalanceAfterMinor int64
+	Scheme            string
+	CounterpartyName  *string
+	CounterpartyIban  *string
+	CounterpartyBic   *string
+	RemittanceInfo    *string
+	EndToEndID        *string
+	Channel           *string
+	Status            string
 }
 
 type YaotoseBlacklist struct {
