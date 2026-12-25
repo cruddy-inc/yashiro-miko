@@ -1,47 +1,43 @@
-from openai import AsyncOpenAI, omit
+from openai import AsyncOpenAI, omit, Omit
 from miko.llm.base import (
     LLMProvider, 
     LLMRequest, 
-    LLMResponse, 
-    LLMResponsePayload, 
-    LLMResponseLineage, 
-    Usage, 
-    LLMResponseExecution,
     ToolCall,
     LLMInvalidOutput,
-    ProviderCapabilities,
     InvalidRequestError,
-    Message
+    Message,
+    EmptyResponseError,
+    ResponseTruncatedError,
+    ContentFilteredError
 )
 
 import os
 from miko.core.logging.logger import get_logger
 from miko.core.logging.errors import UnauthorizedError
 from miko.core.settings import Settings
-import time
 
-from typing import cast
+from typing import Any, cast
 from openai.types.chat import (
     ChatCompletionMessageParam,
-    ChatCompletionToolChoiceOptionParam,
-    ChatCompletionToolParam
+    ChatCompletionSystemMessageParam,
 )
+from openai.types import responses
 from openai.types.shared_params import (
     ReasoningEffort,
     ChatModel,
-    ResponseFormatJSONSchema
+    ResponseFormatJSONSchema,
+    Reasoning
 )
 import json
 from miko.llm.providers.openai.def_schemas import resolve_response_schema
 from pydantic import (
-    BaseModel,
-    ValidationError
+    BaseModel
 )
-from miko.llm.prompts.scam_inspector import MIKO_SCAM_INSPECTOR_SYSTEM_PROMPT
 
 settings = Settings()
 okitsune = get_logger("llm.openai")
-ALLOWED_EFFORTS: set[str] = {"low", "medium'", "high", "xhigh", "max"} 
+ALLOWED_EFFORTS: set[str] = {"low", "medium", "high", "xhigh", "max"}
+DEFAULT_MAX_TOKENS = 4096
 
 class OpenAIProvider(LLMProvider):
     def __init__(
@@ -68,56 +64,180 @@ class OpenAIProvider(LLMProvider):
 
         self._client = AsyncOpenAI(api_key=resolved_key.strip())
 
-    _CAPABILITIES = ProviderCapabilities(
-        supports_temperature=False,
-        supports_reasoning_effort=True,
-        supports_system_messages=True,
-        supports_structured_output_native=True,
-        supports_tools=True,
-        supports_parallel_tool_calls=True,
-        supports_streaming=True,
-    )
-
-    @property
-    def capabilities(self) -> ProviderCapabilities:
-        return self._CAPABILITIES
-
-    async def generate(
+    async def complete(
         self,
-        request: LLMRequest,
-    ) -> LLMResponse:
+        request: LLMRequest
+    ) -> Message:
 
-        if request.effort is not None and request.effort not in ALLOWED_EFFORTS:
-            raise InvalidRequestError(
-                 f"Unsupported reasoning effort '{request.effort}' for model '{request.model}'.",
-                 provider="openai"
-            )
+        system_prompt = [msg.content for msg in request.messages if msg.role == "system"]
+        system_instruction = "\n\n".join(
+            content for content in system_prompt if content
+        ) or None
 
-        if not self.capabilities.supports_temperature:
-            for param in ("temperature", "top_p", "top_k", "logprobs", "top_logprobs"):
-                if getattr(request, param, None) is not None:
-                    raise InvalidRequestError(
-                        f"Model: '{request.model}' doesn't support the parameter 'temperature'",
-                        provider="openai"
-                    )
-
-        time_start = time.perf_counter_ns()
+        input_items: responses.ResponseInputParam = []
 
         for msg in request.messages:
             if msg.role == "system":
-                system_instruction = msg.content
+                continue
+            if msg.role == "user":
+                input_items.append(
+                    responses.EasyInputMessageParam(
+                        role="user",
+                        content=msg.content or ""
+                    )
+                )
+            elif msg.role == "assistant":
+                input_items.append(
+                    responses.EasyInputMessageParam(
+                        role="assistant",
+                        content=msg.content or ""
+                    )
+                )
+
+                for call in msg.tool_calls or []:
+                    input_items.append(
+                        responses.ResponseFunctionToolCallParam(
+                            arguments=json.dumps(call.args, default=str),
+                            call_id=call.tool_call_id or "",
+                            name=call.name,
+                            type="function_call",
+                        )
+                    )
+
+            elif msg.role == "tool":
+                try:
+                    response_payload: Any = json.loads(msg.content or "")
+                except json.JSONDecodeError:
+                    response_payload = {"result": msg.content or ""}
+
+                input_items.append(
+                    responses.response_input_item_param.FunctionCallOutput(
+                        type="function_call_output",
+                        call_id=msg.tool_call_id,
+                        output=json.dumps(response_payload, default=str),
+                    )
+                )
+
+
+        tools: list[responses.ToolParam] | Omit  = []
+        for tool in request.tools or []:
+            tools.append(
+                responses.FunctionToolParam(
+                    {
+                        "async": True,
+                        "name": tool.name,
+                        "description": tool.description,
+                        "parameters": tool.parameters,
+                        "type": "function",
+                        "strict": None
+                    }
+                )
+            )
+
+        tools = tools if request.tools else omit
+        supports_temp = request.model not in ("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-5", "gpt-5-mini", "gpt-5-nano", "o1", "o3", "o3-mini", "o4-mini")
+
+        response = await self._client.responses.create(
+            model=request.model,
+            input=input_items,
+            instructions=system_instruction if system_instruction else omit,
+            reasoning=Reasoning(
+                effort=request.effort if request.effort else "medium"
+            ),
+            max_output_tokens=request.max_tokens if request.max_tokens is not None else DEFAULT_MAX_TOKENS,
+            max_tool_calls=request.max_tool_calls if request.max_tool_calls is not None else 3,
+            parallel_tool_calls=request.paralel_tool_call if request.paralel_tool_call else False,
+            tools=tools if tools else omit,
+            tool_choice=request.tool_choice if request.tool_choice else omit,
+            timeout=request.timeout_s if request.timeout_s is not None else 360,
+            temperature=request.temperature if supports_temp and request.temperature is not None else omit
+        )
+
+        if not response.output:
+            raise EmptyResponseError(
+                "No choices returned",
+                provider="openai"
+            )
+
+        incomplete_reason = (
+        response.incomplete_details.reason if response.incomplete_details else None
+    )
+        if response.status == "incomplete":
+            if incomplete_reason == "max_output_tokens":
+                raise ResponseTruncatedError("Hit token limit")
+            if incomplete_reason == "content_filter":
+                raise ContentFilteredError("Blocked by content filter")
+
+        text_parts: list[str] = []
+        tool_calls_list: list[ToolCall] = []
+
+        for item in response.output:
+            if item.type == "message":
+                for part in item.content:
+                    if part.type == "output_text":
+                        text_parts.append(part.text)
+                    elif part.type == "refusal":
+                        raise ContentFilteredError(f"Model refused: {part.refusal}")
+
+            elif item.type == "function_call":
+                try:
+                    args = json.loads(item.arguments or "{}")
+                except json.JSONDecodeError as exc:
+                    raise ValueError(f"Malformed tool call: {item!r}") from exc
+                if not isinstance(args, dict):
+                    raise ValueError(f"Malformed tool call args: {item!r}")
+
+                tool_calls_list.append(
+                    ToolCall(
+                        id=item.call_id,
+                        name=item.name,
+                        args=args,
+                    )
+                )
+
+        content = "\n".join(text_parts) or None
+        if content is None and not tool_calls_list:
+            raise EmptyResponseError(
+                f"No content; status={response.status}, reason={incomplete_reason}"
+            )
+
+        return Message(
+            role="assistant",
+            content=content,
+            tool_calls=tuple(tool_calls_list),
+        )
+
+    async def generate[T: BaseModel](
+        self,
+        request: LLMRequest,
+        output_type: type[T]
+    ) -> T:
+
+        if request.model != "gpt-6-luna":
+            if request.effort is not None and request.effort not in ALLOWED_EFFORTS:
+                raise InvalidRequestError(
+                    f"Unsupported reasoning effort '{request.effort}' for model '{request.model}'.",
+                    provider="openai"
+                )
+
+        system_prompt = [msg.content for msg in request.messages if msg.role == "system"]
+        system_instruction = "\n\n".join(
+            content for content in system_prompt if content
+        ) or None
+
+        supports_temp = request.model not in ("gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-5", "gpt-5-mini", "gpt-5-nano", "o1", "o3", "o3-mini", "o4-mini")
 
         response = await self._client.chat.completions.create(
             model=cast(ChatModel, request.model),
-            messages=[
+            messages=(
                 cast(
-                    ChatCompletionMessageParam,
+                    ChatCompletionSystemMessageParam,
                     Message(
                         role="system",
                         content=system_instruction
                     ),
                 ),
-            *[
+            *(
                 cast(
                     ChatCompletionMessageParam,
                     Message(
@@ -127,35 +247,15 @@ class OpenAIProvider(LLMProvider):
                 )
                 for msg in request.messages
                 if msg.role != "system"
-            ]
-        ],
-            temperature=request.temperature,
-            max_completion_tokens=request.max_tokens, 
-            top_p=request.top_p,
-            frequency_penalty=request.frequency_penalty,
-            tools=[
-                cast(
-                    ChatCompletionToolParam,
-                {
-                    "type": "function",
-                    "function": {
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.parameters,
-                    },
-                }
             )
-                for tool in request.tools
-            ] 
-            if request.tools is not None
-            else omit,
-            tool_choice=cast(ChatCompletionToolChoiceOptionParam, request.tool_choice)
-            if request.tool_choice is not None
-            else omit,
+        ),
+            temperature=request.temperature if supports_temp and request.temperature is not None else omit,
+            max_completion_tokens=request.max_tokens if request.max_tokens else DEFAULT_MAX_TOKENS, 
+            frequency_penalty=request.frequency_penalty,
             reasoning_effort=cast(ReasoningEffort, request.effort)
             if request.effort is not None 
             else omit,
-            timeout=request.timeout_s,
+            timeout=request.timeout_s if request.timeout_s else 360,
             seed=request.seed,
             response_format=(
                 cast(
@@ -172,78 +272,6 @@ class OpenAIProvider(LLMProvider):
                 provider="openai",
             )
 
-        try:
-            message = response.choices[0].message
-            content = message.content
+        text = response.choices[0].message.content or ""
 
-            structure = None
-
-            if request.response_schema is not None and content is not None:
-                parsed_data = json.loads(content)
-
-                if (
-                    isinstance(request.response_schema, type)
-                    and issubclass(request.response_schema, BaseModel)
-                ):
-                    validated_data = request.response_schema.model_validate(
-                        parsed_data
-                    )
-                    structure = validated_data.model_dump()
-                else:
-                    structure = parsed_data
-
-            time_to_finish = round(
-                (time.perf_counter_ns() - time_start) / 1_000_000
-            )
-
-            return LLMResponse(
-                payload=LLMResponsePayload(
-                    text=content,
-                    structure=structure,
-                    tool_calls=[
-                        ToolCall(
-                            id=tc.id,
-                            name=tc.function.name,
-                            args=json.loads(tc.function.arguments or "{}"),
-                        )
-                        for tc in (message.tool_calls or [])
-                        if tc.type == "function"
-                    ],
-                ),
-                lineage=LLMResponseLineage(
-                    provider="openai",
-                    model=response.model,
-                    request_id=response.id,
-                    latency_ms=time_to_finish,
-                ),
-                ledger=Usage(
-                    input_tokens=response.usage.prompt_tokens if response.usage else 0,
-                    output_tokens=response.usage.completion_tokens if response.usage else 0,
-                    cached_tokens=(
-                        response.usage.prompt_tokens_details.cached_tokens
-                        if response.usage
-                        and response.usage.prompt_tokens_details
-                        and response.usage.prompt_tokens_details.cached_tokens is not None
-                        else 0
-                    ),
-                    reasoning_tokens=(
-                        response.usage.completion_tokens_details.reasoning_tokens
-                        if response.usage
-                        and response.usage.completion_tokens_details
-                        and response.usage.completion_tokens_details.reasoning_tokens is not None
-                        else 0
-                    ),
-                ),
-                execution=LLMResponseExecution(
-                    stop_reason=response.choices[0].finish_reason or "unknown",
-                    safety_triggered=bool(message.refusal),
-                ),
-            )
-
-        except (json.JSONDecodeError, ValidationError, TypeError, ValueError) as exc:
-            raise LLMInvalidOutput(
-                "Invalid structured output from OpenAI.",
-                provider="openai",
-                raw_error=exc,
-            ) from exc
-
+        return output_type.model_validate_json(text)
