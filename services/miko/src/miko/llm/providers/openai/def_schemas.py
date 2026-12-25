@@ -1,21 +1,30 @@
 from typing import Any
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
-def resolve_response_schema(
-    schema: dict[str, Any] | type[BaseModel] | BaseModel,
+def resolve_response_schema[T](
+    schema: dict[str, Any] | type[BaseModel] | BaseModel | type[T],
 ) -> dict[str, Any]:
 
-    if isinstance(schema, BaseModel):
-        schema = type(schema).model_json_schema()
+    resolved: dict[str, Any]
 
+    if isinstance(schema, dict):
+        resolved = schema
+
+    elif isinstance(schema, BaseModel):
+        resolved = type(schema).model_json_schema()
+    
     elif isinstance(schema, type) and issubclass(schema, BaseModel):
-        schema = schema.model_json_schema()
+        resolved = schema.model_json_schema()
+
+    else:
+        resolved = TypeAdapter(schema).json_schema()
+
 
     return {
         "type": "json_schema",
         "json_schema": {
             "name": "response",
-            "strict": True,
-            "schema": schema,
+            "strict": False,
+            "schema": resolved,
         },
     }
