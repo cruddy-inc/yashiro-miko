@@ -5,7 +5,7 @@ from pydantic import Field, BaseModel, model_validator, ConfigDict
 
 EFFORT = Literal["none", "low", "medium", "high", "xhigh", "max"]
 TOOL_CHOICE = Literal["auto", "required", "none"]
-
+PROVIDER = Literal["openai", "google_ai", "anthropic"]
 
 class ToolCall(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -13,16 +13,18 @@ class ToolCall(BaseModel):
     tool_call_id: str = Field(..., alias="id")
     name: str
     args: dict[str, Any]
+    thought_signature: bytes | None = None
 
-class Message(BaseModel):
-    role: Literal["tool", "assistant", "system", "user"] 
+class Message(BaseModel, frozen=True):
+    role: Literal["tool", "assistant", "system", "user"]
     content: str | None = None
     tool_call_id: str | None = None
-    tool_calls: list[ToolCall] = Field(default_factory=list)
+    tool_calls: tuple[ToolCall, ...] = ()
 
 
     @model_validator(mode="after")
     def validate_choices(self) -> "Message":
+
         has_valid_content = bool(self.content and self.content.strip())
         has_content_attr = self.content is not None
         has_valid_tool_call_id = bool(self.tool_call_id and self.tool_call_id.strip())
@@ -50,20 +52,6 @@ class Message(BaseModel):
         call_id = call.tool_call_id if isinstance(call, ToolCall) else call
         return cls(role="tool", tool_call_id=call_id, content=content)
 
-
-class ProviderCapabilities(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    supports_temperature: bool = False
-    supports_reasoning_effort: bool = False
-    supports_system_messages: bool = True
-    supports_structured_output_native: bool = False
-    supports_tools: bool = False
-    supports_parallel_tool_calls: bool = False
-    supports_streaming: bool = False
-    allowed_tool_choice_modes: frozenset[TOOL_CHOICE] = frozenset({"auto", "none"})
-
-
 class ToolSpec(BaseModel):
     name: str
     description: str
@@ -71,49 +59,18 @@ class ToolSpec(BaseModel):
 
 class LLMRequest(BaseModel):
     model: str
-    messages: list[Message] | None = None
+    messages: tuple[Message, ...] = ()
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     max_tokens: int | None = Field(default=None, gt=0)
-    top_p: float | None = Field(default=None, gt=0.0, le=1.0)
-    top_k: int | None = Field(default=None, ge=1)
     frequency_penalty: float | None = Field(default=None, ge=-2.0, le=2.0)
-    tools: list[ToolSpec] | None = Field(default=None)
-    tool_choice: TOOL_CHOICE | dict[str, Any] | None = None
+    tools: tuple[ToolSpec, ...] | None = None
+    tool_choice: TOOL_CHOICE | None = None
     max_tool_calls: int | None = Field(default=None, gt=0, le=4)
-    effort: EFFORT | None = Field(default=None)
+    parallel_tool_call: bool = False
+    effort: EFFORT | None = None
     timeout_s: float | None = Field(default=None, gt=0)
-    seed: int | None = Field(default=None)
-    response_schema: dict[str, Any] | None = None
-
-class LLMResponsePayload(BaseModel):
-    text: str | None = Field(default=None)
-    structure: dict[str, Any] | None = Field(default=None)
-    tool_calls: list[ToolCall] = Field(default_factory=list)
-
-class LLMResponseLineage(BaseModel):
-    provider: str
-    model: str
-    request_id: str | None
-    latency_ms: int
-
-class Usage(BaseModel):
-    input_tokens: int = Field(ge=0)
-    output_tokens: int = Field(ge=0)
-    cached_tokens: int = Field(default=0, ge=0)
-    reasoning_tokens: int = Field(default=0, ge=0)
-
-
-class LLMResponseExecution(BaseModel):
-    stop_reason: str | None = Field(default=None)
-    safety_triggered: bool
-
-
-
-class LLMResponse(BaseModel):
-    payload: LLMResponsePayload
-    lineage: LLMResponseLineage
-    ledger: Usage
-    execution: LLMResponseExecution | None = None
+    response_schema: BaseModel | type[BaseModel] | dict[str, Any] | None = None
+    seed: int | None = None
 
 class LLMError(Exception):
     def __init__(
@@ -129,22 +86,26 @@ class LLMError(Exception):
 class LLMTimeout(LLMError):
     pass
 
-class LLMBudgetExceeded(LLMError):
-    pass
+class LLMBudgetExceeded(LLMError): ...
+class LLMInvalidOutput(LLMError): ...
+class InvalidRequestError(LLMError, ValueError): ...
+class ResponseTruncatedError(LLMError): ...
+class ContentFilteredError(LLMError): ...
+class EmptyResponseError(LLMError): ...
 
-class LLMInvalidOutput(LLMError):
-    pass
-
-class InvalidRequestError(LLMError, ValueError):
-    pass
 class LLMProvider(Protocol):
-    @property
-    def capabilities(self) -> ProviderCapabilities:
-        ...
 
-
-    async def generate(
+    async def complete(
         self,
         request: LLMRequest,
-    ) -> LLMResponse:
+    ) -> Message:
+        ...
+
+    async def generate[
+        T: BaseModel
+    ](
+        self,
+        request: LLMRequest,
+        output_type: type[T],
+    ) -> T:
         ...
