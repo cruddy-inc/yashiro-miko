@@ -90,23 +90,27 @@ services:
     container_name: "yashiro-otelcol"
     ports:
       - 4318:4318
-    command: ["--config=/etc/otelcol/config.yml"]
+    command: ["--config=/etc/otelcol-config.yml"]
     volumes:
-      - config/otelcol.yaml:/etc/otelcol-config.yml:ro
+      - ./telemetry/config/otelcol.yaml:/etc/otelcol-config.yml:ro
     networks:
       - backend
       - telemetry
 ## FIND DOCUMENTATION: https://hub.docker.com/r/grafana/loki
   loki:
     container_name: "yashiro-loki"
-    command: ["-config.file=/mnt/config/loki-config.yaml"]
+    command: ["-config.file=/etc/loki/local-config.yaml"]
     restart: unless-stopped
     image: grafana/loki:3.6.23@sha256:2ec89e3d043b0d2a869f3db6747a417869cb9ee28b32904615bedc0f4bca87d8
     volumes:
-      - config/loki.yaml:/etc/loki/local-config.yaml
+      - ./telemetry/config/loki.yaml:/etc/loki/local-config.yaml
     networks:
-      - telemetry
-      - ui
+      telemetry:
+        aliases:
+          - loki
+      ui:
+        aliases:
+          - loki
 ## FIND DOCUMENTATION: https://github.com/grafana/tempo/blob/main/example/docker-compose/single-binary/docker-compose.yaml
   tempo:
     container_name: "yashiro-tempo"
@@ -114,23 +118,32 @@ services:
     image: grafana/tempo:3.1.2@sha256:9864b014568ad47fb5e8aab0a7b177c93fd4c0de73d80b2d7375a17cf0b0a731 
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
-      - config/tempo.yaml:/etc/tempo.yaml:ro
+      - ./telemetry/config/tempo.yaml:/etc/tempo.yaml:ro
       - yashiro_tempo:/var/tempo
     networks:
-      - telemetry
-      - ui
+      telemetry:
+        aliases:
+          - tempo-otlp
+      ui:
+        aliases:
+          - tempo-otlp
 ## FIND DOCUMENTATION: https://spacelift.io/blog/prometheus-docker-compose
   prometheus:
     container_name: "yashiro-prometheus"
     restart: unless-stopped
     image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command: ["--web.enable-remote-write-receiver", "--config.file=/etc/prometheus/prometheus.yml"]
     volumes:
       - prometheus_data:/prometheus
     ports:
       - 9090:9090
     networks:
-      - telemetry
-      - ui
+      telemetry:
+        aliases:
+          - prometheus
+      ui:
+        aliases:
+          - prometheus
 ## FIND DOCUMENTATION: https://grafana.com/docs/grafana/latest/setup-grafana/installation/docker/
 ## FIND DOCUMENTATION (Conf): https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/
   grafana:
@@ -141,7 +154,7 @@ services:
       - 3000:3000
     volumes:
       - yashiro_grafana:/var/lib/grafana
-      - config/grafana.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
+      - ./telemetry/config/grafana.yaml:/etc/grafana/provisioning/datasources/datasources.yaml:ro
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin

@@ -18,7 +18,7 @@ resource "aws_ecs_task_definition" "yashiro-telemetry-otelcol-td" {
       image                  = "${local.registry}/yashiro-miko-otelcol:latest"
       essential              = true
       readonlyRootFilesystem = true
-      command                = ["--config=/etc/otelcol/config.yml"]
+      command                = ["--config=/etc/otelcol-config.yml"]
 
       portMappings = [
         {
