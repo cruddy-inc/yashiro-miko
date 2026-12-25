@@ -16,8 +16,8 @@ import (
 	pb "tsubaki/internal/gen/miko/v1"
 	tsubakigrpc "tsubaki/internal/grpc"
 	casesclosed "tsubaki/internal/jobs/cases_closed"
+	casesopened "tsubaki/internal/jobs/cases_opened"
 	"tsubaki/internal/jobs/currency"
-	"tsubaki/internal/jobs/kafka"
 	"tsubaki/internal/jobs/reroll"
 
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
@@ -65,7 +65,7 @@ func (t *Tsubaki) Run(ctx context.Context) {
 		river.NewPeriodicJob(
 			river.PeriodicInterval(200*time.Millisecond),
 			func() (river.JobArgs, *river.InsertOpts) {
-				return kafka.CasesOpenedOutboxArgs{}, nil
+				return casesopened.CasesOpenedOutboxArgs{}, nil
 			},
 			&river.PeriodicJobOpts{RunOnStart: true},
 		),
@@ -93,7 +93,7 @@ func (t *Tsubaki) Run(ctx context.Context) {
 		SSMClient:        t.sub.SsmClient,
 		CurrentOperation: t.sub.CurrentOperation,
 	}
-	casesOpenedOutboxWorker := &kafka.CasesOpenedOutboxWorker{
+	casesOpenedOutboxWorker := &casesopened.CasesOpenedOutboxWorker{
 		Metrics: observability.NewMetricsDeclaration(false, "tsubaki_cases_opened_outbox").NewMetrics(reg),
 		Queries: queries,
 		Kafka:   t.p.Kafka,
@@ -162,7 +162,7 @@ func (t *Tsubaki) Run(ctx context.Context) {
 
 	metricsMux := http.NewServeMux()
 	metricsMux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
-	metricsServer := http.Server{Addr: ":2112", Handler: metricsMux, ReadHeaderTimeout: 3 * time.Second}
+	metricsServer := http.Server{Addr: ":2113", Handler: metricsMux, ReadHeaderTimeout: 3 * time.Second}
 
 	g.Go(func() error {
 		if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
