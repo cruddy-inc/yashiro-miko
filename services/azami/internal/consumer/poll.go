@@ -146,6 +146,8 @@ func (c *Consumer) processRecord(ctx context.Context, record *kgo.Record) (bool,
 			TriggeredRules:  rules,
 			AmountEuroMinor: yaotose.AmountEuroMinor,
 			DecidedAt:       yaotose.DecidedAt.String(),
+			Scheme:          yaotose.Scheme,
+			RemittanceInfo:  yaotose.RemittanceInfo,
 		},
 	}
 

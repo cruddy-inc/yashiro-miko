@@ -87,7 +87,7 @@ func (a *Azami) Run(ctx context.Context) {
 
 	metricsMux := http.NewServeMux()
 	metricsMux.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
-	metricsServer := http.Server{Addr: ":2112", Handler: metricsMux, ReadHeaderTimeout: 3 * time.Second}
+	metricsServer := http.Server{Addr: ":2114", Handler: metricsMux, ReadHeaderTimeout: 3 * time.Second}
 
 	g.Go(func() error {
 		if err := metricsServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

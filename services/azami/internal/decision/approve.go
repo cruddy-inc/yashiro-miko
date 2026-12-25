@@ -9,11 +9,14 @@ import (
 	"net/http"
 	"pkg/errlog"
 	"pkg/failure"
+	azamiv1 "pkg/gen/azami/v1"
 	"pkg/observability"
 	"time"
 
 	"github.com/bytedance/sonic"
+	"github.com/jackc/pgx/v5/pgtype"
 	"go.opentelemetry.io/otel"
+	"google.golang.org/protobuf/proto"
 )
 
 func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) bool {
@@ -81,6 +84,45 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) bool {
 	if err != nil {
 		err = failure.Wrap("azami.database.cases.closed.finalized.payer.payee.insert", err)
 		return errlog.Database(databaseCtx, w, "cases_closed_finalized_payer_payee_insert", err)
+	}
+
+	protoCtx, protoSpan := tracer.Start(rootCtx, "cases.closed.finalized.payload.unmarshal")
+	defer protoSpan.End()
+
+	var payload azamiv1.AnalystCaseResponse
+
+	err = proto.Unmarshal(decision.Payload, &payload)
+	if err != nil {
+		err = failure.Wrap("azami.protobuf.cases.closed.finalized.payload.unmarshal", err)
+		return errlog.Protobuf(protoCtx, w, "cases_closed_finalized_payload_unmarshal", err)
+	}
+
+	if payload.Yaotose == nil || payload.Miko == nil {
+		err := failure.Invalid("payload", "Yaotose or Miko is nil")
+		err = failure.Wrap("azami.payload.cases.closed.finalized.check", err)
+		errlog.Resource(protoCtx, w, "cases_closed_finalized_check", failure.InvalidError, err)
+		return false
+	}
+
+	t, err := time.Parse(time.DateOnly, payload.Yaotose.DecidedAt)
+	if err != nil {
+		err = failure.Wrap("azami.time.cases.closed.finalized.parse", err)
+		errlog.Resource(protoCtx, w, "cases_closed_finalized_parse", failure.MalformedError, err)
+		return false
+	}
+
+	err = d.Queries.InsertTransaction(databaseCtx, db.InsertTransactionParams{
+		BookingDate:      pgtype.Date{Time: t, Valid: true},
+		AmountMinor:      payload.Yaotose.AmountEuroMinor,
+		Currency:         "EUR",
+		Scheme:           *payload.Yaotose.Scheme,
+		CounterpartyIban: payload.General.PayeeIbanHash,
+		RemittanceInfo:   *payload.Yaotose.RemittanceInfo,
+		PayerIban:        payload.General.PayerIbanHash,
+	})
+	if err != nil {
+		err = failure.Wrap("azami.database.cases.closed.finalized.transaction.insert", err)
+		return errlog.Database(databaseCtx, w, "cases_closed_finalized_transaction_insert", err)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
