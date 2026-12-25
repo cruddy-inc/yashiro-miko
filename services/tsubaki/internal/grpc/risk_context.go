@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"log/slog"
 	"pkg/crypto"
 	"pkg/errlog"
@@ -13,6 +14,7 @@ import (
 	db "tsubaki/internal/db/sqlc"
 	mikov1 "tsubaki/internal/gen/miko/v1"
 
+	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel"
 )
 
@@ -78,52 +80,79 @@ func (t *Tsubaki) riskContext(ctx context.Context, req *mikov1.GetRiskContextReq
 
 	databaseCtx, databaseSpan := tracer.Start(rootCtx, "risk.context.database.fetch")
 	defer databaseSpan.End()
-	payeeProfile, err := t.Queries.GetPayeeProfile(databaseCtx, payeeRawIban)
-	if err != nil {
+
+	var payeePr *db.GetPayeeProfileRow
+	if payeeProfile, err := t.Queries.GetPayeeProfile(databaseCtx, payeeRawIban); err == nil {
+		payeePr = &payeeProfile
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		err = failure.Wrap("tsubaki.database.payee.profile.fetch", err)
 		return nil, errlog.Database(databaseCtx, nil, "payee_profile_fetch", err), err
 	}
-	payerSecurityContext, err := t.Queries.GetPayerSecurityContext(databaseCtx, payerRawIban)
-	if err != nil {
+
+	var payerSecCon *db.GetPayerSecurityContextRow
+	if payerSecurityContext, err := t.Queries.GetPayerSecurityContext(databaseCtx, payerRawIban); err == nil {
+		payerSecCon = &payerSecurityContext
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		err = failure.Wrap("tsubaki.database.payer.security.context.fetch", err)
 		return nil, errlog.Database(databaseCtx, nil, "payer_security_context_fetch", err), err
 	}
-	payeeNeighborhood, err := t.Queries.GetPayeeNeighborhood(databaseCtx, db.GetPayeeNeighborhoodParams{
+
+	var payeeNb *db.GetPayeeNeighborhoodRow
+	if payeeNeighborhood, err := t.Queries.GetPayeeNeighborhood(databaseCtx, db.GetPayeeNeighborhoodParams{
 		PayeeIban: payeeRawIban,
 		PayerIban: payerRawIban,
-	})
-	if err != nil {
+	}); err == nil {
+		if payeeNeighborhood.PayeeExists && payeeNeighborhood.PayerExists {
+			payeeNb = &payeeNeighborhood
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
 		err = failure.Wrap("tsubaki.database.payee.neighborhood.fetch", err)
 		return nil, errlog.Database(databaseCtx, nil, "payee_neighborhood_fetch", err), err
 	}
 
-	return &mikov1.FraudEnrichmentContextResponse{
-		PayeeProfile: &mikov1.PayeeProfile{
+	var mikoPP *mikov1.PayeeProfile
+	var mikoPSC *mikov1.PayerSecurityContext
+	var mikoPN *mikov1.PayeeNeighborhood
+
+	if payeePr != nil {
+		mikoPP = &mikov1.PayeeProfile{
 			PayeeIdentifierHash:          req.PayeeHashedIban,
-			AccountAgeDays:               payeeProfile.AccountAgeDays,
-			IsPep:                        payeeProfile.IsPep,
-			UniqueInboundSenders_24H:     int32(payeeProfile.UniqueInboundSenders),
-			UniqueOutboundRecipients_24H: int32(payeeProfile.UniqueOutboundReceivers),
-			TotalInboundVolume_24HMinor:  payeeProfile.TotalInboundVolume,
-			TotalOutboundVolume_24HMinor: payeeProfile.TotalOutboundVolume,
-			OutboundToInboundRatio_24H:   float32(payeeProfile.OutboundToInboundRatio),
-		},
-		PayerSecurity: &mikov1.PayerSecurityContext{
-			IsTrustedDevice:        payerSecurityContext.IsTrusted,
-			IsProxySession:         payerSecurityContext.IsProxy,
-			IpCountryMismatch:      payerSecurityContext.IpCountryMismatch,
-			PhoneChangedLast_72H:   payerSecurityContext.PhoneChanged,
-			EmailChangedLast_72H:   payerSecurityContext.EmailChanged,
-			FailedAuthAttempts_24H: int32(payerSecurityContext.FailedAuthAttempts),
-			PasswordResetLast_24H:  payerSecurityContext.PasswordReset,
-		},
-		PayeeNeighborhood: &mikov1.PayeeNeighborhood{
+			AccountAgeDays:               payeePr.AccountAgeDays,
+			IsPep:                        payeePr.IsPep,
+			UniqueInboundSenders_24H:     int32(payeePr.UniqueInboundSenders),
+			UniqueOutboundRecipients_24H: int32(payeePr.UniqueOutboundReceivers),
+			TotalInboundVolume_24HMinor:  payeePr.TotalInboundVolume,
+			TotalOutboundVolume_24HMinor: payeePr.TotalOutboundVolume,
+			OutboundToInboundRatio_24H:   float32(payeePr.OutboundToInboundRatio),
+		}
+	}
+
+	if payerSecCon != nil {
+		mikoPSC = &mikov1.PayerSecurityContext{
+			IsTrustedDevice:        payerSecCon.IsTrusted,
+			IsProxySession:         payerSecCon.IsProxy,
+			IpCountryMismatch:      payerSecCon.IpCountryMismatch,
+			PhoneChangedLast_72H:   payerSecCon.PhoneChanged,
+			EmailChangedLast_72H:   payerSecCon.EmailChanged,
+			FailedAuthAttempts_24H: int32(payerSecCon.FailedAuthAttempts),
+			PasswordResetLast_24H:  payerSecCon.PasswordReset,
+		}
+	}
+
+	if payeeNb != nil {
+		mikoPN = &mikov1.PayeeNeighborhood{
 			CounterpartySummary: &mikov1.CounterpartySummary{
-				TotalVolumeTransferredMinor: payeeNeighborhood.TotalVolumeTransferredMinor,
-				TransactionCount:            int32(payeeNeighborhood.TransactionCount),
+				TotalVolumeTransferredMinor: payeeNb.TotalVolumeTransferredMinor,
+				TransactionCount:            int32(payeeNb.TransactionCount),
 			},
-			SharesDeviceWithPayer:   payeeNeighborhood.SharesDeviceWithPayer,
-			SharesIpSubnetWithPayer: payeeNeighborhood.SharesIpSubnetWithPayer,
-		},
+			SharesDeviceWithPayer:   payeeNb.SharesDeviceWithPayer,
+			SharesIpSubnetWithPayer: payeeNb.SharesIpSubnetWithPayer,
+		}
+	}
+
+	return &mikov1.FraudEnrichmentContextResponse{
+		PayeeProfile:      mikoPP,
+		PayerSecurity:     mikoPSC,
+		PayeeNeighborhood: mikoPN,
 	}, false, nil
 }

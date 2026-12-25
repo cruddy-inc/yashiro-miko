@@ -46,6 +46,8 @@ transactions AS (
     WHERE account_id = (SELECT account_id FROM target_id)
 )
 SELECT
+    EXISTS (SELECT 1 FROM target_id) AS payee_exists,
+    EXISTS (SELECT 1 FROM payer_id) AS payer_exists,
     (SELECT shares_device_with_payer FROM devices) AS shares_device_with_payer,
     (SELECT shares_ip_subnet_with_payer FROM sessions) AS shares_ip_subnet_with_payer,
     t.total_volume_transferred_minor,
