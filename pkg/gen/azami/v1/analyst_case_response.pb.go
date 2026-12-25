@@ -256,6 +256,8 @@ type YaotoseSection struct {
 	TriggeredRules  []string               `protobuf:"bytes,2,rep,name=triggered_rules,json=triggeredRules,proto3" json:"triggered_rules,omitempty"`
 	AmountEuroMinor int64                  `protobuf:"varint,3,opt,name=amount_euro_minor,json=amountEuroMinor,proto3" json:"amount_euro_minor,omitempty"`
 	DecidedAt       string                 `protobuf:"bytes,4,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
+	Scheme          *string                `protobuf:"bytes,5,opt,name=scheme,proto3,oneof" json:"scheme,omitempty"`
+	RemittanceInfo  *string                `protobuf:"bytes,6,opt,name=remittance_info,json=remittanceInfo,proto3,oneof" json:"remittance_info,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -314,6 +316,20 @@ func (x *YaotoseSection) GetAmountEuroMinor() int64 {
 func (x *YaotoseSection) GetDecidedAt() string {
 	if x != nil {
 		return x.DecidedAt
+	}
+	return ""
+}
+
+func (x *YaotoseSection) GetScheme() string {
+	if x != nil && x.Scheme != nil {
+		return *x.Scheme
+	}
+	return ""
+}
+
+func (x *YaotoseSection) GetRemittanceInfo() string {
+	if x != nil && x.RemittanceInfo != nil {
+		return *x.RemittanceInfo
 	}
 	return ""
 }
@@ -465,13 +481,17 @@ const file_azami_v1_analyst_case_response_proto_rawDesc = "" +
 	"\x0efinal_decision\x18\x05 \x01(\tR\rfinalDecision\x12\x12\n" +
 	"\x04risk\x18\x06 \x01(\tR\x04risk\x12\x1d\n" +
 	"\n" +
-	"decided_at\x18\a \x01(\tR\tdecidedAt\"\xa0\x01\n" +
+	"decided_at\x18\a \x01(\tR\tdecidedAt\"\x8a\x02\n" +
 	"\x0eYaotoseSection\x12\x1a\n" +
 	"\bdecision\x18\x01 \x01(\tR\bdecision\x12'\n" +
 	"\x0ftriggered_rules\x18\x02 \x03(\tR\x0etriggeredRules\x12*\n" +
 	"\x11amount_euro_minor\x18\x03 \x01(\x03R\x0famountEuroMinor\x12\x1d\n" +
 	"\n" +
-	"decided_at\x18\x04 \x01(\tR\tdecidedAt\"\xbc\x03\n" +
+	"decided_at\x18\x04 \x01(\tR\tdecidedAt\x12\x1b\n" +
+	"\x06scheme\x18\x05 \x01(\tH\x00R\x06scheme\x88\x01\x01\x12,\n" +
+	"\x0fremittance_info\x18\x06 \x01(\tH\x01R\x0eremittanceInfo\x88\x01\x01B\t\n" +
+	"\a_schemeB\x12\n" +
+	"\x10_remittance_info\"\xbc\x03\n" +
 	"\vMikoSection\x12\x1a\n" +
 	"\bdegraded\x18\x01 \x01(\bR\bdegraded\x12\x1a\n" +
 	"\bdecision\x18\x02 \x01(\tR\bdecision\x120\n" +
@@ -527,6 +547,7 @@ func file_azami_v1_analyst_case_response_proto_init() {
 	if File_azami_v1_analyst_case_response_proto != nil {
 		return
 	}
+	file_azami_v1_analyst_case_response_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
