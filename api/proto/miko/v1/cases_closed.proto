@@ -98,7 +98,8 @@ message YaotoseDecision {
   string                    decision          = 2;
   google.protobuf.Timestamp decided_at        = 3;
   int64                     amount_euro_minor = 4;
-
+  optional string scheme = 5;
+  optional string remittance_info = 6;
 }
 
 message CasesClosed {

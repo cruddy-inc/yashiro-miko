@@ -567,6 +567,8 @@ type YaotoseDecision struct {
 	Decision        string                 `protobuf:"bytes,2,opt,name=decision,proto3" json:"decision,omitempty"`
 	DecidedAt       *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
 	AmountEuroMinor int64                  `protobuf:"varint,4,opt,name=amount_euro_minor,json=amountEuroMinor,proto3" json:"amount_euro_minor,omitempty"`
+	Scheme          *string                `protobuf:"bytes,5,opt,name=scheme,proto3,oneof" json:"scheme,omitempty"`
+	RemittanceInfo  *string                `protobuf:"bytes,6,opt,name=remittance_info,json=remittanceInfo,proto3,oneof" json:"remittance_info,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -627,6 +629,20 @@ func (x *YaotoseDecision) GetAmountEuroMinor() int64 {
 		return x.AmountEuroMinor
 	}
 	return 0
+}
+
+func (x *YaotoseDecision) GetScheme() string {
+	if x != nil && x.Scheme != nil {
+		return *x.Scheme
+	}
+	return ""
+}
+
+func (x *YaotoseDecision) GetRemittanceInfo() string {
+	if x != nil && x.RemittanceInfo != nil {
+		return *x.RemittanceInfo
+	}
+	return ""
 }
 
 type CasesClosed struct {
@@ -717,13 +733,17 @@ const file_miko_v1_cases_closed_proto_rawDesc = "" +
 	" \x03(\tR\x19recommendationsForAnalyst\x129\n" +
 	"\n" +
 	"decided_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\x12J\n" +
-	"\x13processing_duration\x18\f \x01(\v2\x19.google.protobuf.DurationR\x12processingDuration\"\xaa\x01\n" +
+	"\x13processing_duration\x18\f \x01(\v2\x19.google.protobuf.DurationR\x12processingDuration\"\x94\x02\n" +
 	"\x0fYaotoseDecision\x12\x14\n" +
 	"\x05rules\x18\x01 \x03(\tR\x05rules\x12\x1a\n" +
 	"\bdecision\x18\x02 \x01(\tR\bdecision\x129\n" +
 	"\n" +
 	"decided_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\x12*\n" +
-	"\x11amount_euro_minor\x18\x04 \x01(\x03R\x0famountEuroMinor\"\x8e\x01\n" +
+	"\x11amount_euro_minor\x18\x04 \x01(\x03R\x0famountEuroMinor\x12\x1b\n" +
+	"\x06scheme\x18\x05 \x01(\tH\x00R\x06scheme\x88\x01\x01\x12,\n" +
+	"\x0fremittance_info\x18\x06 \x01(\tH\x01R\x0eremittanceInfo\x88\x01\x01B\t\n" +
+	"\a_schemeB\x12\n" +
+	"\x10_remittance_info\"\x8e\x01\n" +
 	"\vCasesClosed\x12:\n" +
 	"\rmiko_decision\x18\x01 \x01(\v2\x15.miko.v1.MikoDecisionR\fmikoDecision\x12C\n" +
 	"\x10yaotose_decision\x18\x02 \x01(\v2\x18.miko.v1.YaotoseDecisionR\x0fyaotoseDecision*\xf1\x02\n" +
@@ -818,6 +838,7 @@ func file_miko_v1_cases_closed_proto_init() {
 	if File_miko_v1_cases_closed_proto != nil {
 		return
 	}
+	file_miko_v1_cases_closed_proto_msgTypes[3].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

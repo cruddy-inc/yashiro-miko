@@ -103,16 +103,20 @@ class MikoDecision(_message.Message):
     def __init__(self, case_id: _Optional[str] = ..., tenant_id: _Optional[str] = ..., payee_iban_hash: _Optional[str] = ..., payer_iban_hash: _Optional[str] = ..., model_info: _Optional[_Union[LLMInfo, _Mapping]] = ..., assessment: _Optional[_Union[Assessment, _Mapping]] = ..., explanation_message: _Optional[str] = ..., source_of_playbook: _Optional[_Iterable[str]] = ..., extracted_evidence: _Optional[_Iterable[str]] = ..., recommendations_for_analyst: _Optional[_Iterable[str]] = ..., decided_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., processing_duration: _Optional[_Union[_duration_pb2.Duration, _Mapping]] = ...) -> None: ...
 
 class YaotoseDecision(_message.Message):
-    __slots__ = ["amount_euro_minor", "decided_at", "decision", "rules"]
+    __slots__ = ["amount_euro_minor", "decided_at", "decision", "remittance_info", "rules", "scheme"]
     AMOUNT_EURO_MINOR_FIELD_NUMBER: _ClassVar[int]
     DECIDED_AT_FIELD_NUMBER: _ClassVar[int]
     DECISION_FIELD_NUMBER: _ClassVar[int]
+    REMITTANCE_INFO_FIELD_NUMBER: _ClassVar[int]
     RULES_FIELD_NUMBER: _ClassVar[int]
+    SCHEME_FIELD_NUMBER: _ClassVar[int]
     amount_euro_minor: int
     decided_at: _timestamp_pb2.Timestamp
     decision: str
+    remittance_info: str
     rules: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, rules: _Optional[_Iterable[str]] = ..., decision: _Optional[str] = ..., decided_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., amount_euro_minor: _Optional[int] = ...) -> None: ...
+    scheme: str
+    def __init__(self, rules: _Optional[_Iterable[str]] = ..., decision: _Optional[str] = ..., decided_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., amount_euro_minor: _Optional[int] = ..., scheme: _Optional[str] = ..., remittance_info: _Optional[str] = ...) -> None: ...
 
 class ScamTypology(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = []
