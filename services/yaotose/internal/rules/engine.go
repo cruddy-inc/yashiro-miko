@@ -38,7 +38,7 @@ func NewEngine(path string) (*Engine, error) {
 	case "yaotose_test":
 		fc, err = os.ReadFile("../rules/rules.yaml")
 	case "oumi":
-		fc, err = os.ReadFile("../../../yaotose/internal/rules/rules.yaml")
+		fc, err = os.ReadFile("../yaotose/internal/rules/rules.yaml")
 	}
 
 	var con Rules

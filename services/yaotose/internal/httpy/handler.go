@@ -306,21 +306,16 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) bo
 		return f
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-
 	if verdict.Decision == "ALLOW" {
-		rawBytes, err := sonic.Marshal(r.Body)
-		if err != nil {
-			err = failure.Wrap("yaotose.json.request.body.marshal", err)
-			f := errlog.Json(evalCtx, w, "request_body_marshal", err)
-			return f
-		}
-
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
 		s := sonic.ConfigStd.NewEncoder(w)
-		_ = s.Encode(rawBytes)
+		_ = s.Encode(req)
 		return false
 	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
 
 	failure.Response(w, failure.SuspiciousError)
 
