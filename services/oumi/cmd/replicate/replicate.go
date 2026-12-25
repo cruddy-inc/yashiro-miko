@@ -56,9 +56,16 @@ var countryMismatchScenarios = map[string]struct{}{
 	"blacklist":                       {},
 }
 
-var dryRun bool
+var emoji = map[string]string{
+	"yaotose": "🐣",
+	"tsubaki": "🌸",
+	"azami":   "🪻",
+	"oumi":    "🐟",
+	"miko":    "🦊",
+}
 
 func NewReplicateCmd() *cobra.Command {
+	var dryRun bool
 
 	slog.SetDefault(slog.New(slog.DiscardHandler))
 
@@ -75,8 +82,7 @@ func NewReplicateCmd() *cobra.Command {
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			if dryRun {
-				fmt.Fprint(os.Stdout, "YEAH, BUDDY, IMPROVE IT")
-				return nil
+				return printDryRun(cmd.OutOrStdout(), args[0])
 			}
 
 			var spinErr error
@@ -368,13 +374,6 @@ func NewReplicateCmd() *cobra.Command {
 
 			services := []string{"yaotose", "tsubaki", "azami", "oumi", "miko"}
 			service := services[rand.Intn(len(services))]
-			emoji := map[string]string{
-				"yaotose": "🐣",
-				"tsubaki": "🌸",
-				"azami":   "🪻",
-				"oumi":    "🐟",
-				"miko":    "🦊",
-			}
 
 			g.Go(func() error {
 				for {
@@ -425,7 +424,10 @@ func NewReplicateCmd() *cobra.Command {
 				}
 
 				if !requiresAzami {
-					fmt.Fprintln(os.Stdout, tui.NewColor(service).Render(fmt.Sprintf("%s successfully passed: %v\nyaotose response: %s", emoji[service], args[0], strings.TrimSpace(string(yaotoseBytes)))))
+					style := tui.NewColor(service)
+					fmt.Fprintln(os.Stdout, style.Render(fmt.Sprintf("%s successfully passed: %s", emoji[service], args[0])))
+					fmt.Fprintln(os.Stdout, style.Render("yaotose response:"))
+					fmt.Fprintln(os.Stdout, strings.TrimSpace(string(yaotoseBytes)))
 					finish <- struct{}{}
 				}
 
@@ -590,5 +592,6 @@ func NewReplicateCmd() *cobra.Command {
 		},
 	}
 
+	replicateCmd.Flags().BoolVarP(&dryRun, "dry-run", "d", false, "Explain the scenario without starting services or sending a payment")
 	return replicateCmd
 }
