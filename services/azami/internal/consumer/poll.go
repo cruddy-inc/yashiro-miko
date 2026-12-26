@@ -13,6 +13,7 @@ import (
 	azamiv1 "pkg/gen/azami/v1"
 	mikov1 "pkg/gen/miko/v1"
 	"pkg/observability"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -115,13 +116,15 @@ func (c *Consumer) processRecord(ctx context.Context, record *kgo.Record) (bool,
 	kafkaPayload := &azamiv1.AnalystCaseResponse{
 		Status: "OPEN",
 		General: &azamiv1.GeneralSection{
-			CaseId:        miko.CaseId,
-			TenantId:      miko.TenantId,
-			PayerIbanHash: miko.PayerIbanHash,
-			PayeeIbanHash: miko.PayeeIbanHash,
-			FinalDecision: finalDecision,
-			Risk:          miko.Assessment.RiskPriority.String(),
-			DecidedAt:     "NOT_DECIDED",
+			CaseId:              miko.CaseId,
+			TenantId:            miko.TenantId,
+			PayerIbanHash:       miko.PayerIbanHash,
+			PayeeIbanHash:       miko.PayeeIbanHash,
+			PayerIbanCiphertext: miko.PayerIbanCiphertext,
+			PayeeIbanCiphertext: miko.PayeeIbanCiphertext,
+			FinalDecision:       finalDecision,
+			Risk:                miko.Assessment.RiskPriority.String(),
+			DecidedAt:           "NOT_DECIDED",
 		},
 		Miko: &azamiv1.MikoSection{
 			Degraded: miko.Assessment.Degraded,
@@ -145,7 +148,7 @@ func (c *Consumer) processRecord(ctx context.Context, record *kgo.Record) (bool,
 			Decision:        yaotose.Decision,
 			TriggeredRules:  rules,
 			AmountEuroMinor: yaotose.AmountEuroMinor,
-			DecidedAt:       yaotose.DecidedAt.String(),
+			DecidedAt:       yaotose.DecidedAt.AsTime().Format(time.DateOnly),
 			Scheme:          yaotose.Scheme,
 			RemittanceInfo:  yaotose.RemittanceInfo,
 		},
