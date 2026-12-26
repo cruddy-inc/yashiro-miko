@@ -94,6 +94,7 @@ jobs:
   changes:
     outputs:
       target: ${{ steps.target.outputs.target }}
+    environment: staging
     runs-on: ubuntu-24.04
     steps:
       - name: "Check out repo code"
@@ -196,7 +197,9 @@ jobs:
 
   build-push:
     needs: [lint, test, trivy-fs, changes]
-    if: needs.changes.outputs.target != '[]'
+    environment: staging
+    ## To work: needs.changes.outputs.target != '[]'
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -234,7 +237,9 @@ jobs:
 
   deploy-render:
     needs: [changes, build-push]
-    if: needs.changes.outputs.target != '[]'
+    environment: staging
+    ## To work: needs.changes.outputs.target != '[]'
+    if: false
     runs-on: ubuntu-24.04
     outputs:
       task_def: ${{ steps.render.outputs.task_def  }}
@@ -299,6 +304,8 @@ jobs:
     needs: [deploy-render]
     runs-on: ubuntu-24.04
     environment: staging
+    ## To work: strip the 'if' condition
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -336,6 +343,8 @@ jobs:
     needs: [deploy-render]
     runs-on: ubuntu-24.04
     environment: prod
+    ## To work: strip the 'if' condition
+    if: false
     strategy:
       fail-fast: false
       matrix:
