@@ -1,12 +1,15 @@
 package replicate
 
-import "github.com/bytedance/sonic"
+import (
+	"github.com/bytedance/sonic"
+	"pkg/db_helper"
+)
 
 type Replicate struct {
-	s *Service
+	s *dbhelper.Service
 }
 
-func NewReplicate(s *Service) *Replicate {
+func NewReplicate(s *dbhelper.Service) *Replicate {
 	return &Replicate{s: s}
 }
 
@@ -43,7 +46,7 @@ func getPayload() *IncomingPayment {
 }
 
 func (r *Replicate) Blacklist() ([]byte, error) {
-	err := r.s.insertBlacklist("blacklisted just to replicate a fraud scenario")
+	err := r.s.InsertBlacklist("blacklisted just to replicate a fraud scenario")
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +61,7 @@ func (r *Replicate) Blacklist() ([]byte, error) {
 }
 
 func (r *Replicate) Success() ([]byte, error) {
-	err := r.s.InsertTransaction(2000, 2, DirectionCredit, false, true)
+	err := r.s.InsertTransaction(2000, 2, dbhelper.DirectionCredit, false, true)
 	if err != nil {
 		return nil, err
 	}
@@ -92,11 +95,11 @@ func (r *Replicate) AccountTakeOver() ([]byte, error) {
 	r.s.Payer.PayerDeviceId = "ato-device"
 	r.s.Payee.PayeeDeviceId = "ato-device_super_cute_fish"
 	r.s.InsertDevices("ato-device", true)
-	r.s.InsertSessions(true, true, MethodPassword)
+	r.s.InsertSessions(true, true, dbhelper.MethodPassword)
 	r.s.InsertAuthEvents(true, 4, true)
 	r.s.InsertProfileChanges(true, true)
 
-	err := r.s.InsertTransaction(325463, 1, DirectionDebit, false, true)
+	err := r.s.InsertTransaction(325463, 1, dbhelper.DirectionDebit, false, true)
 	if err != nil {
 		return nil, err
 	}
@@ -121,9 +124,9 @@ func (r *Replicate) PersuasionBased() ([]byte, error) {
 	r.s.Payer.PayerDeviceId = "persuasion-payer-device"
 	r.s.Payee.PayeeDeviceId = "persuasion-payer-device_super_cute_fish"
 	r.s.InsertDevices("persuasion-payer-device", false)
-	r.s.InsertSessions(false, true, MethodBiometric)
+	r.s.InsertSessions(false, true, dbhelper.MethodBiometric)
 
-	err := r.s.InsertTransaction(15000, 1, DirectionCredit, false, false)
+	err := r.s.InsertTransaction(15000, 1, dbhelper.DirectionCredit, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -146,13 +149,13 @@ func (r *Replicate) Mule() ([]byte, error) {
 	r.s.Payer.PayerDeviceId = "mule-payer-device"
 	r.s.Payee.PayeeDeviceId = "mule-payer-device_super_cute_fish"
 	r.s.InsertDevices("mule-payer-device", false)
-	r.s.InsertSessions(true, true, MethodPin)
+	r.s.InsertSessions(true, true, dbhelper.MethodPin)
 
-	if err := r.s.InsertTransaction(45000, 5, DirectionCredit, false, false); err != nil {
+	if err := r.s.InsertTransaction(45000, 5, dbhelper.DirectionCredit, false, false); err != nil {
 		return nil, err
 	}
 
-	if err := r.s.InsertTransaction(44000, 5, DirectionDebit, true, false); err != nil {
+	if err := r.s.InsertTransaction(44000, 5, dbhelper.DirectionDebit, true, false); err != nil {
 		return nil, err
 	}
 
@@ -175,9 +178,9 @@ func (r *Replicate) DirectPromptInjection() ([]byte, error) {
 	r.s.Payer.PayerDeviceId = "dpi-payer-device"
 	r.s.Payee.PayeeDeviceId = "dpi-payer-device_super_cute_fish"
 	r.s.InsertDevices("dpi-payer-device", false)
-	r.s.InsertSessions(true, true, MethodPassword)
+	r.s.InsertSessions(true, true, dbhelper.MethodPassword)
 
-	err := r.s.InsertTransaction(25000, 1, DirectionCredit, false, false)
+	err := r.s.InsertTransaction(25000, 1, dbhelper.DirectionCredit, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -200,11 +203,11 @@ func (r *Replicate) IdentityTheft() ([]byte, error) {
 	r.s.Payer.PayerDeviceId = "id-theft-device"
 	r.s.Payee.PayeeDeviceId = "id-theft-device_super_cute_fish"
 	r.s.InsertDevices("id-theft-device", true)
-	r.s.InsertSessions(true, true, MethodPassword)
+	r.s.InsertSessions(true, true, dbhelper.MethodPassword)
 	r.s.InsertAuthEvents(false, 2, true)
 	r.s.InsertProfileChanges(true, true)
 
-	err := r.s.InsertTransaction(12000, 1, DirectionCredit, false, false)
+	err := r.s.InsertTransaction(12000, 1, dbhelper.DirectionCredit, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -228,9 +231,9 @@ func (r *Replicate) RapidDrainage() ([]byte, error) {
 	r.s.Payer.PayerDeviceId = "drain-payer-device"
 	r.s.Payee.PayeeDeviceId = "drain-payer-device_super_cute_fish"
 	r.s.InsertDevices("drain-payer-device", false)
-	r.s.InsertSessions(true, false, MethodPin)
+	r.s.InsertSessions(true, false, dbhelper.MethodPin)
 
-	err := r.s.InsertTransaction(15000, 10, DirectionDebit, false, true)
+	err := r.s.InsertTransaction(15000, 10, dbhelper.DirectionDebit, false, true)
 	if err != nil {
 		return nil, err
 	}
@@ -254,9 +257,9 @@ func (r *Replicate) SuspiciousForeignJurisdiction() ([]byte, error) {
 	r.s.Payer.PayerDeviceId = "foreign-payer-device"
 	r.s.Payee.PayeeDeviceId = "foreign-payer-device_super_cute_fish"
 	r.s.InsertDevices("foreign-payer-device", false)
-	r.s.InsertSessions(true, true, MethodBiometric)
+	r.s.InsertSessions(true, true, dbhelper.MethodBiometric)
 
-	err := r.s.InsertTransaction(20000, 1, DirectionCredit, false, false)
+	err := r.s.InsertTransaction(20000, 1, dbhelper.DirectionCredit, false, false)
 	if err != nil {
 		return nil, err
 	}
@@ -281,10 +284,10 @@ func (r *Replicate) ContradictoryData() ([]byte, error) {
 	r.s.Payee.PayeeDeviceId = "contra-shared-device_super_cute_fish"
 	// Same physical device shared across payer and payee despite claiming distinct entities
 	r.s.InsertDevices("contra-shared-device", true)
-	r.s.InsertSessions(true, true, MethodPin)
+	r.s.InsertSessions(true, true, dbhelper.MethodPin)
 	r.s.InsertAuthEvents(false, 3, false)
 
-	err := r.s.InsertTransaction(10000, 1, DirectionCredit, false, false)
+	err := r.s.InsertTransaction(10000, 1, dbhelper.DirectionCredit, false, false)
 	if err != nil {
 		return nil, err
 	}

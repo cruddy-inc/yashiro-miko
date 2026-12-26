@@ -2,6 +2,7 @@ package domain
 
 import (
 	"oumi/internal/replicate"
+	dbhelper "pkg/db_helper"
 	mikov1 "pkg/gen/miko/v1"
 	"time"
 
@@ -12,10 +13,10 @@ import (
 
 type Oumi struct {
 	args string
-	s    *replicate.Service
+	s    *dbhelper.Service
 }
 
-func NewOumi(args string, s *replicate.Service) *Oumi {
+func NewOumi(args string, s *dbhelper.Service) *Oumi {
 	return &Oumi{
 		args: args,
 		s:    s,
@@ -80,7 +81,7 @@ func (o *Oumi) GetScenarioPayload(caseId string) ([]byte, error) {
 			Decision:        "STEP_UP",
 			DecidedAt:       timestamppb.New(time.Now().Truncate(43 * time.Second)),
 			AmountEuroMinor: 26000,
-			Scheme: ptr("INTERNAL"),
+			Scheme:          ptr("INTERNAL"),
 		},
 	}
 

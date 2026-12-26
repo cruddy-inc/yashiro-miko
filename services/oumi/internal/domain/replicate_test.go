@@ -3,7 +3,7 @@ package domain
 import (
 	"testing"
 
-	"oumi/internal/replicate"
+	dbhelper "pkg/db_helper"
 	mikov1 "pkg/gen/miko/v1"
 
 	"google.golang.org/protobuf/proto"
@@ -62,9 +62,9 @@ func TestGetScenarioPayload(t *testing.T) {
 
 	for _, tt := range test {
 		t.Run(tt.Name, func(t *testing.T) {
-			s := &replicate.Service{
-				Payer: &replicate.Payer{PayerToken: "payer-token"},
-				Payee: &replicate.Payee{PayeeToken: "payee-token"},
+			s := &dbhelper.Service{
+				Payer: &dbhelper.Payer{PayerToken: "payer-token"},
+				Payee: &dbhelper.Payee{PayeeToken: "payee-token"},
 			}
 			o := NewOumi(tt.Name, s)
 			payload, err := o.GetScenarioPayload(caseID)

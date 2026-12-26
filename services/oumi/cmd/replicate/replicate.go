@@ -14,10 +14,10 @@ import (
 	"net/http"
 	"os"
 	odomain "oumi/internal/domain"
-	"oumi/internal/replicate"
 	"oumi/internal/tui"
 	"pkg"
 	"pkg/crypto"
+	"pkg/db_helper"
 	"pkg/intercept"
 	"pkg/parameter"
 	"pkg/testenv"
@@ -43,7 +43,7 @@ import (
 
 var payerRawIban = "IT53B872179390683191GCNOA8IO8NRL"
 var payeeRawIban = "IT18B872178055764851K0IYGXXLUZ5R"
-var secretKey = replicate.SecretGenerator()
+var secretKey = dbhelper.SecretGenerator()
 
 var countryMismatchScenarios = map[string]struct{}{
 	"suspicious-foreign-jurisdiction": {},
@@ -128,8 +128,8 @@ func NewReplicateCmd() *cobra.Command {
 
 			// === PREPARE MOCK VALUES ===
 
-			payerCS := replicate.NewServiceCrypto(payerRawIban, secretKey)
-			payeeCS := replicate.NewServiceCrypto(payeeRawIban, secretKey)
+			payerCS := dbhelper.NewServiceCrypto(payerRawIban, secretKey)
+			payeeCS := dbhelper.NewServiceCrypto(payeeRawIban, secretKey)
 
 			payerToken := payerCS.HMAC()
 			payeeToken := payeeCS.HMAC()
@@ -149,11 +149,11 @@ func NewReplicateCmd() *cobra.Command {
 				return fmt.Errorf("failed to encrypt (aes-gcm) payee Iban: %v", err)
 			}
 
-			s := replicate.NewService(e.Pool, e.Redis, &replicate.Payer{
+			s := dbhelper.NewService(e.Pool, e.Redis, &dbhelper.Payer{
 				PayerRawIban: payerRawIban,
 				PayerToken:   payerToken,
 				PayerGCM:     base64.StdEncoding.EncodeToString(payerGCM),
-			}, &replicate.Payee{
+			}, &dbhelper.Payee{
 				PayeeRawIban: payeeRawIban,
 				PayeeToken:   payeeToken,
 				PayeeGCM:     base64.StdEncoding.EncodeToString(payeeGCM),
@@ -311,7 +311,13 @@ func NewReplicateCmd() *cobra.Command {
 
 			// === PREPARE Azami ===
 
-			azami := aapp.NewAzami(&pkg.Options{
+			azami := aapp.NewAzami(&aapp.SubDependencies{
+				SecretKey: intercept.LoadFunc[tdomain.Reroll](func() *tdomain.Reroll {
+					return &tdomain.Reroll{
+						CurrentSecretKey: secretKey,
+					}
+				}),
+			}, &pkg.Options{
 				Pool:  e.Pool,
 				Redis: e.Redis,
 				Kafka: e.Kafka,

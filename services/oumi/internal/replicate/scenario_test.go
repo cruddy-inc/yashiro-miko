@@ -2,6 +2,7 @@ package replicate
 
 import (
 	"encoding/json"
+	dbhelper "pkg/db_helper"
 	"testing"
 )
 
@@ -50,7 +51,7 @@ func TestDeformedData(t *testing.T) {
 func TestBlacklistWithoutDependencies(t *testing.T) {
 	test := []struct {
 		Name          string
-		Service       *Service
+		Service       *dbhelper.Service
 		ExpectedError string
 	}{
 		{
@@ -60,7 +61,7 @@ func TestBlacklistWithoutDependencies(t *testing.T) {
 		},
 		{
 			Name:          "fails when service dependencies are missing",
-			Service:       &Service{},
+			Service:       &dbhelper.Service{},
 			ExpectedError: "service, database pool, and redis client are required",
 		},
 	}
@@ -83,7 +84,7 @@ func TestInsertTransactionValidation(t *testing.T) {
 		Name            string
 		AmountMinor     int64
 		Count           int
-		Direction       Direction
+		Direction       dbhelper.Direction
 		ExpectedFailure bool
 		ExpectedError   string
 	}{
@@ -91,7 +92,7 @@ func TestInsertTransactionValidation(t *testing.T) {
 			Name:            "rejects non-positive amount",
 			AmountMinor:     0,
 			Count:           1,
-			Direction:       DirectionCredit,
+			Direction:       dbhelper.DirectionCredit,
 			ExpectedFailure: true,
 			ExpectedError:   "transaction amount must be positive",
 		},
@@ -99,7 +100,7 @@ func TestInsertTransactionValidation(t *testing.T) {
 			Name:            "rejects non-positive count",
 			AmountMinor:     100,
 			Count:           0,
-			Direction:       DirectionCredit,
+			Direction:       dbhelper.DirectionCredit,
 			ExpectedFailure: true,
 			ExpectedError:   "transaction count must be positive",
 		},
@@ -115,7 +116,7 @@ func TestInsertTransactionValidation(t *testing.T) {
 
 	for _, tt := range test {
 		t.Run(tt.Name, func(t *testing.T) {
-			s := &Service{}
+			s := &dbhelper.Service{}
 			err := s.InsertTransaction(tt.AmountMinor, tt.Count, tt.Direction, false, false)
 			if tt.ExpectedFailure {
 				if err == nil {
