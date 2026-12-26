@@ -52,10 +52,12 @@ func (o *Oumi) Run() ScenarioFunc {
 func (o *Oumi) GetScenarioPayload(caseId string) ([]byte, error) {
 	healthyCase := &mikov1.CasesClosed{
 		MikoDecision: &mikov1.MikoDecision{
-			CaseId:        caseId,
-			TenantId:      "12345",
-			PayerIbanHash: o.s.Payer.PayerToken,
-			PayeeIbanHash: o.s.Payee.PayeeToken,
+			CaseId:              caseId,
+			TenantId:            "12345",
+			PayerIbanHash:       o.s.Payer.PayerToken,
+			PayeeIbanHash:       o.s.Payee.PayeeToken,
+			PayerIbanCiphertext: o.s.Payer.PayerGCM,
+			PayeeIbanCiphertext: o.s.Payee.PayeeGCM,
 			ModelInfo: &mikov1.LLMInfo{
 				Provider:      "google_ai",
 				Model:         "gemini-3-5-flash-lite",
