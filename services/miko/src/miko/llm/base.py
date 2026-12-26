@@ -18,6 +18,7 @@ class ToolCall(BaseModel):
 class Message(BaseModel, frozen=True):
     role: Literal["tool", "assistant", "system", "user"]
     content: str | None = None
+    name: str | None = None
     tool_call_id: str | None = None
     tool_calls: tuple[ToolCall, ...] = ()
 
