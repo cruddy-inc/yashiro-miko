@@ -16,6 +16,7 @@ WITH payer_id AS (
     SELECT acc.account_id, acc.available_balance_minor
     FROM bank.accounts AS acc
     WHERE acc.iban = $7
+    FOR UPDATE
 ),
 payer_pay_id AS (
     SELECT pay.payment_id

@@ -45,7 +45,7 @@ func (a *Azami) Run(ctx context.Context) {
 
 	azami := httpa.New(queries)
 	consumer := consumer.New(a.p.Kafka, queries)
-	decision := decision.New(queries, a.p.Redis, a.sub.SecretKey)
+	decision := decision.New(a.p.Pool, a.p.Redis, a.sub.SecretKey)
 
 	g, errCtx := errgroup.WithContext(ctx)
 	g.SetLimit(4)

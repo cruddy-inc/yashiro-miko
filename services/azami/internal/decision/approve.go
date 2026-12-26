@@ -3,7 +3,6 @@ package decision
 import (
 	db "azami/internal/db/sqlc"
 	"azami/internal/domain"
-	"context"
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
@@ -24,11 +23,9 @@ import (
 
 func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) bool {
 	var decision domain.Decision
-	ctx := context.Background()
+	ctx := req.Context()
 	log := slog.With(slog.String("op", "cases_closed_approve"))
 	ctx = observability.SetLogger(ctx, log)
-
-	pipe := d.Redis.TxPipeline()
 
 	tracer := otel.Tracer("azami/internal/decision")
 	rootCtx, rootSpan := tracer.Start(ctx, "cases.closed.approve.start")
@@ -58,50 +55,19 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) bool {
 		return errlog.Database(databaseCtx, w, "cases_closed_finalized_fetch", err)
 	}
 
-	var amount int64 = 1
-	if item.Amount != nil {
-		amount = *item.Amount
-	}
-
-	redisCtx, redisSpan := tracer.Start(rootCtx, "cases.closed.finalized.lpipeline")
-	defer redisSpan.End()
-
-	key := fmt.Sprintf("yaotose:%s:%s:%s:last20", item.TenantID, item.PayerIbanHash, item.PayeeIbanHash)
-
-	pipe.LPush(redisCtx, key, fmt.Sprintf("%d:%d", time.Now().Unix(), amount))
-	pipe.LTrim(redisCtx, key, 0, 19)
-	pipe.Expire(redisCtx, key, 24*time.Hour)
-
-	_, err = pipe.Exec(redisCtx)
-	if err != nil {
-		err = failure.Wrap("azami.redis.cases.closed.finalized.lpipeline", err)
-		return errlog.Redis(redisCtx, nil, "cases_closed_finalized_lpipeline", err)
-	}
-
-	err = d.Queries.InsertPayerPayee(databaseCtx, db.InsertPayerPayeeParams{
-		TenantID:  item.TenantID,
-		PayerHash: item.PayerIbanHash,
-		PayeeHash: item.PayeeIbanHash,
-		Amount:    amount,
-	})
-	if err != nil {
-		err = failure.Wrap("azami.database.cases.closed.finalized.payer.payee.insert", err)
-		return errlog.Database(databaseCtx, w, "cases_closed_finalized_payer_payee_insert", err)
-	}
-
 	protoCtx, protoSpan := tracer.Start(rootCtx, "cases.closed.finalized.payload.unmarshal")
 	defer protoSpan.End()
 
 	var payload azamiv1.AnalystCaseResponse
 
-	err = proto.Unmarshal(decision.Payload, &payload)
+	err = proto.Unmarshal(item.Payload, &payload)
 	if err != nil {
 		err = failure.Wrap("azami.protobuf.cases.closed.finalized.payload.unmarshal", err)
 		return errlog.Protobuf(protoCtx, w, "cases_closed_finalized_payload_unmarshal", err)
 	}
 
-	if payload.Yaotose == nil || payload.Miko == nil {
-		err := failure.Invalid("payload", "Yaotose or Miko is nil")
+	if payload.General == nil || payload.Yaotose == nil || payload.Miko == nil || payload.Yaotose.GetScheme() == "" || payload.Yaotose.AmountEuroMinor <= 0 {
+		err := failure.Invalid("payload", "missing approval fields or invalid amount")
 		err = failure.Wrap("azami.payload.cases.closed.finalized.check", err)
 		errlog.Resource(protoCtx, w, "cases_closed_finalized_check", failure.InvalidError, err)
 		return false
@@ -114,52 +80,70 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) bool {
 		return false
 	}
 
-	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "approve.iban.hash.normalize")
+	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "approve.iban.normalize")
 	defer normalizeSpan.End()
 
 	secret := d.SecretKey.Load()
 
-	payeeCipherBytes, err := base64.StdEncoding.DecodeString(payload.General.PayeeIbanHash)
+	payeeCipherBytes, err := base64.StdEncoding.DecodeString(payload.General.PayeeIbanCiphertext)
 	if err != nil {
-		err = failure.Wrap("tsubaki.grpc.payee.iban.hash.cipher.decode", err)
-		errlog.Resource(normalizeCtx, nil, "payee_iban_hash_cipher_decode", failure.MalformedError, err)
+		err = failure.Wrap("azami.approve.payee.iban.cipher.decode", err)
+		errlog.Resource(normalizeCtx, w, "payee_iban_cipher_decode", failure.MalformedError, err)
 		return false
 	}
 
-	payerCipherBytes, err := base64.StdEncoding.DecodeString(payload.General.PayerIbanHash)
+	payerCipherBytes, err := base64.StdEncoding.DecodeString(payload.General.PayerIbanCiphertext)
 	if err != nil {
-		err = failure.Wrap("tsubaki.grpc.payer.iban.hash.cipher.decode", err)
-		errlog.Resource(normalizeCtx, nil, "payer_iban_hash_cipher_decode", failure.MalformedError, err)
+		err = failure.Wrap("azami.approve.payer.iban.cipher.decode", err)
+		errlog.Resource(normalizeCtx, w, "payer_iban_cipher_decode", failure.MalformedError, err)
 		return false
 	}
 
 	secretKey, err := hex.DecodeString(secret.CurrentSecretKey)
 	if err != nil {
-		err = failure.Wrap("tsubaki.grpc.secret.key.decode", err)
-		errlog.Internal(normalizeCtx, nil, "secret_key_decode", failure.InternalGeneralError, err)
+		err = failure.Wrap("azami.approve.secret.key.decode", err)
+		errlog.Internal(normalizeCtx, w, "secret_key_decode", failure.InternalGeneralError, err)
 		return false
 	}
 
 	payeeRawIban, err := crypto.Decrypt(string(secretKey), payeeCipherBytes)
 	if err != nil {
-		err = failure.Wrap("tsubaki.grpc.payee.iban.hash.decrypt", err)
-		errlog.Resource(normalizeCtx, nil, "payee_iban_hash_decrypt", failure.MalformedError, err)
+		err = failure.Wrap("azami.approve.payee.iban.decrypt", err)
+		errlog.Resource(normalizeCtx, w, "payee_iban_decrypt", failure.MalformedError, err)
 		return false
 	}
 	payerRawIban, err := crypto.Decrypt(string(secretKey), payerCipherBytes)
 	if err != nil {
-		err = failure.Wrap("tsubaki.grpc.payer.iban.hash.decrypt", err)
-		errlog.Resource(normalizeCtx, nil, "payer_iban_hash_decrypt", failure.MalformedError, err)
+		err = failure.Wrap("azami.approve.payer.iban.decrypt", err)
+		errlog.Resource(normalizeCtx, w, "payer_iban_decrypt", failure.MalformedError, err)
 		return false
 	}
 
-	err = d.Queries.InsertTransaction(databaseCtx, db.InsertTransactionParams{
+	amount := payload.Yaotose.AmountEuroMinor
+	tx, err := d.Pool.Begin(databaseCtx)
+	if err != nil {
+		return errlog.Database(databaseCtx, w, "approval_begin", err)
+	}
+	defer tx.Rollback(databaseCtx)
+	queries := d.Queries.WithTx(tx)
+	err = queries.InsertPayerPayee(databaseCtx, db.InsertPayerPayeeParams{
+		TenantID:  item.TenantID,
+		PayerHash: item.PayerIbanHash,
+		PayeeHash: item.PayeeIbanHash,
+		Amount:    amount,
+	})
+	if err != nil {
+		err = failure.Wrap("azami.database.cases.closed.finalized.payer.payee.insert", err)
+		return errlog.Database(databaseCtx, w, "cases_closed_finalized_payer_payee_insert", err)
+	}
+
+	err = queries.InsertTransaction(databaseCtx, db.InsertTransactionParams{
 		BookingDate:      pgtype.Date{Time: t, Valid: true},
-		AmountMinor:      payload.Yaotose.AmountEuroMinor,
+		AmountMinor:      amount,
 		Currency:         "EUR",
 		Scheme:           *payload.Yaotose.Scheme,
 		CounterpartyIban: payeeRawIban,
-		RemittanceInfo:   *payload.Yaotose.RemittanceInfo,
+		RemittanceInfo:   payload.Yaotose.GetRemittanceInfo(),
 		PayerIban:        payerRawIban,
 	})
 	if err != nil {
@@ -167,13 +151,32 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) bool {
 		return errlog.Database(databaseCtx, w, "cases_closed_finalized_transaction_insert", err)
 	}
 
-	err = d.Queries.UpdateAccountBalance(databaseCtx, db.UpdateAccountBalanceParams{
-		AmountMinor: payload.Yaotose.AmountEuroMinor,
+	err = queries.UpdateAccountBalance(databaseCtx, db.UpdateAccountBalanceParams{
+		AmountMinor: amount,
 		PayerIban:   payerRawIban,
 	})
 	if err != nil {
 		err = failure.Wrap("azami.database.cases.closed.finalized.account.balance.update", err)
 		return errlog.Database(databaseCtx, w, "cases_closed_finalized_account_balance_update", err)
+	}
+
+	if err := tx.Commit(databaseCtx); err != nil {
+		return errlog.Database(databaseCtx, w, "approval_commit", err)
+	}
+	pipe := d.Redis.TxPipeline()
+	redisCtx, redisSpan := tracer.Start(rootCtx, "cases.closed.finalized.lpipeline")
+	defer redisSpan.End()
+
+	key := fmt.Sprintf("yaotose:%s:%s:%s:last20", item.TenantID, item.PayerIbanHash, item.PayeeIbanHash)
+
+	pipe.LPush(redisCtx, key, fmt.Sprintf("%d:%d", time.Now().Unix(), amount))
+	pipe.LTrim(redisCtx, key, 0, 19)
+	pipe.Expire(redisCtx, key, 24*time.Hour)
+
+	_, err = pipe.Exec(redisCtx)
+	if err != nil {
+		err = failure.Wrap("azami.redis.cases.closed.finalized.lpipeline", err)
+		errlog.Redis(redisCtx, nil, "cases_closed_finalized_lpipeline", err)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
