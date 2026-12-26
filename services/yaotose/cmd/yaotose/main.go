@@ -127,7 +127,7 @@ func main() {
 		PoolTimeout:  3 * time.Millisecond,
 	})
 
-	defer redisClient.Close()
+	defer func() { _ = redisClient.Close() }()
 
 	kfk := client.NewKafkaClient(kafkaAddr, kafkaIAMARN)
 

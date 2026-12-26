@@ -111,6 +111,6 @@ func (y *Yaotose) Run(ctx context.Context) {
 	})
 
 	if err := g.Wait(); err != nil {
-		fmt.Fprintf(os.Stderr, "yaotose.errgroup.wait.check: %v", err)
+		_, _ = fmt.Fprintf(os.Stderr, "yaotose.errgroup.wait.check: %v", err)
 	}
 }

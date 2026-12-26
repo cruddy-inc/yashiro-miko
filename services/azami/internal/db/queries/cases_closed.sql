@@ -23,8 +23,8 @@ SET status = 'OPEN'
 WHERE case_id = sqlc.arg('case_id') AND status = 'PENDING';
 
 -- name: GetUpdatedCasesClosed :many
-SELECT 
-    case_id, 
+SELECT
+    case_id,
     payload,
     status
 FROM azami.cases_closed

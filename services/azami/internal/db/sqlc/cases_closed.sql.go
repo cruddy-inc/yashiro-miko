@@ -48,8 +48,8 @@ func (q *Queries) GetFinalizedCasesClosed(ctx context.Context, caseID string) (G
 }
 
 const getUpdatedCasesClosed = `-- name: GetUpdatedCasesClosed :many
-SELECT 
-    case_id, 
+SELECT
+    case_id,
     payload,
     status
 FROM azami.cases_closed

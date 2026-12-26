@@ -63,7 +63,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) bo
 	}
 
 	queries := y.Queries.WithTx(tx)
-	defer tx.Rollback(rootCtx)
+	defer func() { _ = tx.Rollback(rootCtx) }()
 
 	secretKey := y.SecretKey.Load()
 	if secretKey == nil {
@@ -109,12 +109,12 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) bo
 	if err != nil {
 		_, err = y.Redis.Get(blacklistTimeout, "yaotose:payee:blacklist:"+prevPayeeToken).Result()
 	}
-	switch {
+	switch err {
 	// payee is not blacklisted
-	case err == redis.Nil:
+	case redis.Nil:
 		// Continue workflow
 	// payee is blacklisted
-	case err == nil:
+	case nil:
 		failure.Response(w, failure.ForbiddenError)
 		return false
 	// Redis might be down, fallback to postgres
@@ -135,7 +135,7 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) bo
 			err := failure.Forbidden("transaction", "payee is blacklisted")
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusForbidden)
-			sonic.ConfigStd.NewEncoder(w).Encode(map[string]error{
+			_ = sonic.ConfigStd.NewEncoder(w).Encode(map[string]error{
 				"message": err,
 			})
 			return false
@@ -409,7 +409,12 @@ func (y *Yaotose) IncomingTransaction(w http.ResponseWriter, r *http.Request) bo
 		return false
 	}
 
-	tx.Commit(outboxCtx)
+	err = tx.Commit(outboxCtx)
+	if err != nil {
+		err = failure.Wrap("yaotose.database.transaction.commit", err)
+		f := errlog.Database(outboxCtx, nil, "transaction_commit", err)
+		return f
+	}
 
 	record := &kgo.Record{
 		Topic: "cases.opened",

@@ -68,7 +68,7 @@ func (k *KeyRerollWorker) work(ctx context.Context) (bool, error) {
 
 	previousKey := data.CurrentSecretKey
 	log := slog.With(slog.String("op", "key_reroll"))
-	ctx = observability.SetLogger(ctx, log)
+	rootCtx = observability.SetLogger(rootCtx, log)
 
 	validateCtx, validateSpan := tracer.Start(rootCtx, "secret.key.version.validate")
 	defer validateSpan.End()

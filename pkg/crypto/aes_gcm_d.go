@@ -19,7 +19,7 @@ func Decrypt(secretkey string, ciphertext []byte) (string, error) {
 
 	nonceSize := gcm.NonceSize()
 	if len(ciphertext) < nonceSize {
-		return "", fmt.Errorf("Given ciphertext is too short: %d", len(ciphertext))
+		return "", fmt.Errorf("given ciphertext is too short: %d", len(ciphertext))
 	}
 
 	// Since the nonce is the first part - we simply can strip it to gain it back / same for the 'sealed'

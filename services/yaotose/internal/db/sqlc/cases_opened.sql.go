@@ -22,7 +22,7 @@ INSERT INTO yaotose.cases_opened (
     $3::bytea,
     $4::bytea,
     $5::text
-) ON CONFLICT (case_id) DO UPDATE SET 
+) ON CONFLICT (case_id) DO UPDATE SET
     created_at = EXTRACT(EPOCH FROM now())::bigint WHERE cases_opened.created_at + 600 < EXTRACT(EPOCH FROM now())::bigint
 `
 

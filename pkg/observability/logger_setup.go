@@ -23,7 +23,7 @@ func NewLogger(ctx context.Context, serviceName string) (func(), error) {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := provider.Shutdown(shutdownCtx); err != nil {
-			fmt.Fprintln(os.Stderr, "failed to shut down logger:", err)
+			_, _ = fmt.Fprintln(os.Stderr, "failed to shut down logger:", err)
 		}
 	}, nil
 }

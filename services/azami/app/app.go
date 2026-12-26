@@ -73,7 +73,7 @@ func (a *Azami) Run(ctx context.Context) {
 			if err == nil {
 				continue
 			}
-			fmt.Fprintf(os.Stderr, "azami cases-closed consumer failed: %v\n", err)
+			_, _ = fmt.Fprintf(os.Stderr, "azami cases-closed consumer failed: %v\n", err)
 			tick := time.NewTimer(500 * time.Millisecond)
 			select {
 			case <-errCtx.Done():

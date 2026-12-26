@@ -20,12 +20,12 @@ func NormalizeIBAN(text string) (string, error) {
 			c.WriteByte(b)
 		case b == ' ' || b == '-':
 		default:
-			return "", fmt.Errorf("Invalid character passed: %v", b)
+			return "", fmt.Errorf("invalid character passed: %v", b)
 		}
 	}
 
 	if c.Len() < 14 || c.Len() > 34 {
-		return "", fmt.Errorf("Invalid IBAN length: %d", len(c.String()))
+		return "", fmt.Errorf("invalid IBAN length: %d", len(c.String()))
 	}
 
 	return c.String(), nil

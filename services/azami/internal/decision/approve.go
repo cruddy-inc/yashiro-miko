@@ -124,7 +124,7 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) bool {
 	if err != nil {
 		return errlog.Database(databaseCtx, w, "approval_begin", err)
 	}
-	defer tx.Rollback(databaseCtx)
+	defer func() { _ = tx.Rollback(databaseCtx) }()
 	queries := d.Queries.WithTx(tx)
 	err = queries.InsertPayerPayee(databaseCtx, db.InsertPayerPayeeParams{
 		TenantID:  item.TenantID,

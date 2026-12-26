@@ -55,7 +55,7 @@ func (w *WithService) TestEnv(m *testing.M) int {
 	if w.WithPostgres {
 		pg, err := RunPostgres(ctx)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to run postgres container: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to run postgres container: %v", err)
 			return 1
 		}
 
@@ -63,7 +63,7 @@ func (w *WithService) TestEnv(m *testing.M) int {
 
 		url, err := pg.ConnectionString(ctx, "sslmode=disable")
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to fetch database URL: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to fetch database URL: %v", err)
 			return 1
 		}
 
@@ -71,13 +71,13 @@ func (w *WithService) TestEnv(m *testing.M) int {
 
 		pgxConf, err := pgxpool.ParseConfig(url)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to parse database URL to config: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to parse database URL to config: %v", err)
 			return 1
 		}
 
 		pool, err = pgxpool.NewWithConfig(ctx, pgxConf)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to parse create connection pool: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to parse create connection pool: %v", err)
 			return 1
 		}
 	}
@@ -85,7 +85,7 @@ func (w *WithService) TestEnv(m *testing.M) int {
 	if w.WithRiver {
 		err := RunRiver(ctx, pool)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to run river migrations: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to run river migrations: %v", err)
 			return 1
 		}
 	}
@@ -96,7 +96,7 @@ func (w *WithService) TestEnv(m *testing.M) int {
 
 	if w.WithPostgres {
 		if err := pgc.Snapshot(ctx); err != nil {
-			fmt.Fprintf(os.Stderr, "failed to run database snapshot: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to run database snapshot: %v", err)
 			return 1
 		}
 	}
@@ -104,7 +104,7 @@ func (w *WithService) TestEnv(m *testing.M) int {
 	if w.WithRedis {
 		red, err := RunRedis(ctx)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to run redis container: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to run redis container: %v", err)
 			return 1
 		}
 
@@ -112,7 +112,7 @@ func (w *WithService) TestEnv(m *testing.M) int {
 
 		redUrl, err := red.ConnectionString(ctx)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to fetch redis URL: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to fetch redis URL: %v", err)
 			return 1
 		}
 		redisUrl = &redUrl
@@ -121,7 +121,7 @@ func (w *WithService) TestEnv(m *testing.M) int {
 	if w.WithKafka {
 		kafc, err := RunKafka(ctx)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to run kafka container: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to run kafka container: %v", err)
 			return 1
 		}
 
@@ -129,7 +129,7 @@ func (w *WithService) TestEnv(m *testing.M) int {
 
 		kafkaBroker, err = kafc.Brokers(ctx)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "failed to fetch kafka brokers: %v", err)
+			_, _ = fmt.Fprintf(os.Stderr, "failed to fetch kafka brokers: %v", err)
 			return 1
 		}
 	}

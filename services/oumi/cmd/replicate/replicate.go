@@ -123,7 +123,7 @@ func NewReplicateCmd() *cobra.Command {
 			}
 
 			ctx, cancel := context.WithCancel(context.Background())
-			defer e.Close()
+			defer func() { _ = e.Close() }()
 			defer cancel()
 
 			// === PREPARE MOCK VALUES ===
@@ -404,7 +404,7 @@ func NewReplicateCmd() *cobra.Command {
 						if healthResp.StatusCode != http.StatusOK {
 							continue
 						}
-						healthResp.Body.Close()
+						_ = healthResp.Body.Close()
 					} else {
 						continue
 					}
@@ -422,7 +422,7 @@ func NewReplicateCmd() *cobra.Command {
 				if err != nil {
 					return fmt.Errorf("failed to get positive response from yaotose: %v", err)
 				}
-				defer yaotoseResp.Body.Close()
+				defer func() { _ = yaotoseResp.Body.Close() }()
 
 				yaotoseBytes, err := io.ReadAll(yaotoseResp.Body)
 				if err != nil {
@@ -431,9 +431,9 @@ func NewReplicateCmd() *cobra.Command {
 
 				if !requiresAzami {
 					style := tui.NewColor(service)
-					fmt.Fprintln(os.Stdout, style.Render(fmt.Sprintf("%s successfully passed: %s", emoji[service], args[0])))
-					fmt.Fprintln(os.Stdout, style.Render("yaotose response:"))
-					fmt.Fprintln(os.Stdout, strings.TrimSpace(string(yaotoseBytes)))
+					_, _ = fmt.Fprintln(os.Stdout, style.Render(fmt.Sprintf("%s successfully passed: %s", emoji[service], args[0])))
+					_, _ = fmt.Fprintln(os.Stdout, style.Render("yaotose response:"))
+					_, _ = fmt.Fprintln(os.Stdout, strings.TrimSpace(string(yaotoseBytes)))
 					finish <- struct{}{}
 				}
 
@@ -475,11 +475,11 @@ func NewReplicateCmd() *cobra.Command {
 					}
 
 					if resp.StatusCode == http.StatusNoContent {
-						resp.Body.Close()
+						_ = resp.Body.Close()
 						continue
 					}
 					if resp.StatusCode != http.StatusOK {
-						resp.Body.Close()
+						_ = resp.Body.Close()
 						return fmt.Errorf("azami poll returned status %s", resp.Status)
 					}
 
@@ -500,7 +500,7 @@ func NewReplicateCmd() *cobra.Command {
 			}
 
 			azamiBytes, err := io.ReadAll(azamiResponse)
-			azamiResponse.Close()
+			_ = azamiResponse.Close()
 			if err != nil {
 				return fmt.Errorf("failed to read azami response: %w", err)
 			}
@@ -508,16 +508,16 @@ func NewReplicateCmd() *cobra.Command {
 			var azamiCase azamiv1.AnalystCaseResponse
 
 			if err := proto.Unmarshal(azamiBytes, &azamiCase); err != nil {
-				fmt.Fprintf(os.Stdout, "failed to unmarshal azami response: %v", err)
+				_, _ = fmt.Fprintf(os.Stdout, "failed to unmarshal azami response: %v", err)
 				return err
 			}
 
-			fmt.Fprintln(os.Stdout, "\n"+tui.NewColor("yaotose").Render(fmt.Sprintf("%s yaotose response:", emoji["yaotose"])))
-			fmt.Fprintln(os.Stdout, strings.TrimSpace(string(yaotoseBytes)))
-			fmt.Fprintln(os.Stdout)
+			_, _ = fmt.Fprintln(os.Stdout, "\n"+tui.NewColor("yaotose").Render(fmt.Sprintf("%s yaotose response:", emoji["yaotose"])))
+			_, _ = fmt.Fprintln(os.Stdout, strings.TrimSpace(string(yaotoseBytes)))
+			_, _ = fmt.Fprintln(os.Stdout)
 
-			fmt.Fprintln(os.Stdout, "\n"+tui.NewColor("azami").Render(fmt.Sprintf("%s azami response:", emoji["azami"])))
-			fmt.Fprintln(os.Stdout, strings.TrimSpace(prototext.Format(&azamiCase)))
+			_, _ = fmt.Fprintln(os.Stdout, "\n"+tui.NewColor("azami").Render(fmt.Sprintf("%s azami response:", emoji["azami"])))
+			_, _ = fmt.Fprintln(os.Stdout, strings.TrimSpace(prototext.Format(&azamiCase)))
 
 			scanner := bufio.NewScanner(os.Stdin)
 			if scanner.Err() != nil {
@@ -543,7 +543,7 @@ func NewReplicateCmd() *cobra.Command {
 				if err != nil {
 					return fmt.Errorf("failed to get positive response from azami final decision: %v", err)
 				}
-				defer resp.Body.Close()
+				defer func() { _ = resp.Body.Close() }()
 
 				if resp.StatusCode != http.StatusOK {
 					return fmt.Errorf("azami final decision returned status %s", resp.Status)
@@ -557,7 +557,7 @@ func NewReplicateCmd() *cobra.Command {
 				if direction == "approve" {
 					color = "yaotose"
 				}
-				fmt.Fprintln(os.Stdout, "\n"+tui.NewColor(color).Render(fmt.Sprintf("User got %s: %s", direction+"d", strings.TrimSpace(string(finalAnswer)))))
+				_, _ = fmt.Fprintln(os.Stdout, "\n"+tui.NewColor(color).Render(fmt.Sprintf("User got %s: %s", direction+"d", strings.TrimSpace(string(finalAnswer)))))
 				return nil
 			}
 
@@ -565,11 +565,11 @@ func NewReplicateCmd() *cobra.Command {
 
 			refuseBox := tui.AzamiBox().Render("[r] Refuse")
 
-			fmt.Fprintln(os.Stdout)
-			fmt.Fprintln(os.Stdout, lipgloss.JoinHorizontal(lipgloss.Top, approveBox, "  ", refuseBox))
+			_, _ = fmt.Fprintln(os.Stdout)
+			_, _ = fmt.Fprintln(os.Stdout, lipgloss.JoinHorizontal(lipgloss.Top, approveBox, "  ", refuseBox))
 
 			for {
-				fmt.Fprint(os.Stdout, "Choose [a/r]: ")
+				_, _ = fmt.Fprint(os.Stdout, "Choose [a/r]: ")
 
 				if !scanner.Scan() {
 					if err := scanner.Err(); err != nil {
@@ -592,7 +592,7 @@ func NewReplicateCmd() *cobra.Command {
 					os.Exit(0)
 					return nil
 				default:
-					fmt.Fprintln(os.Stdout, "Please, write 'a' to approve, or 'r' to reject")
+					_, _ = fmt.Fprintln(os.Stdout, "Please, write 'a' to approve, or 'r' to reject")
 				}
 			}
 		},

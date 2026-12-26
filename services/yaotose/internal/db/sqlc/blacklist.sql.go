@@ -11,10 +11,10 @@ import (
 
 const getBlacklist = `-- name: GetBlacklist :one
 SELECT EXISTS (
-    SELECT 1 FROM yaotose.blacklist 
-    WHERE (iban_hash = $1 
-    OR iban_hash = $2) 
-    AND tenant_id = $3 
+    SELECT 1 FROM yaotose.blacklist
+    WHERE (iban_hash = $1
+    OR iban_hash = $2)
+    AND tenant_id = $3
     AND expires_at > NOW()
 )
 `

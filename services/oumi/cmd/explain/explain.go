@@ -30,11 +30,11 @@ func NewExplainCmd() *cobra.Command {
 			render := tui.NewColor(args[0])
 
 			if short {
-				fmt.Fprintln(os.Stdout, render.Render(domain.ExplainShort[topic]))
+				_, _ = fmt.Fprintln(os.Stdout, render.Render(domain.ExplainShort[topic]))
 				return nil
 			}
 
-			fmt.Fprintln(os.Stdout, render.Render(domain.ExplainLong[topic]))
+			_, _ = fmt.Fprintln(os.Stdout, render.Render(domain.ExplainLong[topic]))
 			return nil
 		},
 	}

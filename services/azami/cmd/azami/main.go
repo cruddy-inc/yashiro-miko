@@ -120,7 +120,7 @@ func main() {
 		panic(fmt.Errorf("failed to create database connection pool: %w", err))
 	}
 	defer pool.Close()
-	defer redisClient.Close()
+	defer func() { _ = redisClient.Close() }()
 	defer kafkaClient.Close()
 
 	a := app.NewAzami(&app.SubDependencies{

@@ -40,6 +40,9 @@ func NewEngine(path string) (*Engine, error) {
 	case "oumi":
 		fc, err = os.ReadFile("../yaotose/internal/rules/rules.yaml")
 	}
+	if err != nil {
+		return nil, err
+	}
 
 	var con Rules
 	if err = yaml.Unmarshal(fc, &con); err != nil {

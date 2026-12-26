@@ -11,7 +11,7 @@ INSERT INTO yaotose.cases_opened (
     sqlc.arg('kafka_case')::bytea,
     sqlc.arg('payload')::bytea,
     sqlc.arg('status')::text
-) ON CONFLICT (case_id) DO UPDATE SET 
+) ON CONFLICT (case_id) DO UPDATE SET
     created_at = EXTRACT(EPOCH FROM now())::bigint WHERE cases_opened.created_at + 600 < EXTRACT(EPOCH FROM now())::bigint;
 
 -- name: InsertCasesOpenedPublished :exec

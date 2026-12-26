@@ -89,7 +89,7 @@ func (s *Service) InsertCustomer(countryMismatch bool) (payerCustomerId *pgtype.
 
 	err := s.Pool.QueryRow(context.Background(), insertCustomer, "Shiori Oumi", "IT", "PENDING").Scan(&payerCustomerId)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "helper: failed to insert payer customer data: %v", err)
+		_, _ = fmt.Fprintf(os.Stdout, "helper: failed to insert payer customer data: %v", err)
 		return nil, nil
 	}
 
@@ -100,7 +100,7 @@ func (s *Service) InsertCustomer(countryMismatch bool) (payerCustomerId *pgtype.
 
 	err = s.Pool.QueryRow(context.Background(), insertCustomer, "Shiori Oumi", payeeCountry, "PENDING").Scan(&payeeCustomerId)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "helper: failed to insert payee customer data: %v", err)
+		_, _ = fmt.Fprintf(os.Stdout, "helper: failed to insert payee customer data: %v", err)
 		return nil, nil
 	}
 
@@ -115,13 +115,13 @@ func (s *Service) InsertAccounts() (payerAccountId *pgtype.UUID, payeeAccountId 
 
 	err := s.Pool.QueryRow(context.Background(), insertAccount, s.Payer.PayerCustomerId, s.Payer.PayerRawIban, 50000).Scan(&payerAccountId)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "failed to insert payer account")
+		_, _ = fmt.Fprintf(os.Stdout, "failed to insert payer account")
 		return nil, nil
 	}
 
 	err = s.Pool.QueryRow(context.Background(), insertAccount, s.Payee.PayeeCustomerId, s.Payee.PayeeRawIban, 50000).Scan(&payeeAccountId)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "failed to insert payee account")
+		_, _ = fmt.Fprintf(os.Stdout, "failed to insert payee account")
 		return nil, nil
 	}
 
@@ -141,13 +141,13 @@ func (s *Service) InsertDevices(deviceId string, sharesDevice bool) (PayerDevice
 
 	err := s.Pool.QueryRow(context.Background(), insertDevice, s.Payer.PayerCustomerId, deviceId, "ANDROID", false).Scan(&PayerDeviceId)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "failed to insert payer device: %v", err)
+		_, _ = fmt.Fprintf(os.Stdout, "failed to insert payer device: %v", err)
 		return
 	}
 
 	err = s.Pool.QueryRow(context.Background(), insertDevice, s.Payee.PayeeCustomerId, payeeDeviceId, "ANDROID", false).Scan(&PayeeDeviceId)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "failed to insert payee device: %v", err)
+		_, _ = fmt.Fprintf(os.Stdout, "failed to insert payee device: %v", err)
 		return
 	}
 
@@ -175,13 +175,13 @@ func (s *Service) InsertSessions(isProxy bool, mismatchCountry bool, authMethod 
 
 	err := s.Pool.QueryRow(context.Background(), insertSession, s.Payer.PayerCustomerId, s.Payer.PayerDeviceId, "IT", false, authMethod, nil).Scan(&PayerSessionId)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "failed to insert payer session: %v", err)
+		_, _ = fmt.Fprintf(os.Stdout, "failed to insert payer session: %v", err)
 		return
 	}
 
 	err = s.Pool.QueryRow(context.Background(), insertSession, s.Payee.PayeeCustomerId, s.Payee.PayeeDeviceId, payeeCountry, isProxy, authMethod, nil).Scan(&PayeeSessionId)
 	if err != nil {
-		fmt.Fprintf(os.Stdout, "failed to insert payee session: %v", err)
+		_, _ = fmt.Fprintf(os.Stdout, "failed to insert payee session: %v", err)
 		return
 	}
 
@@ -209,7 +209,7 @@ func (s *Service) InsertAuthEvents(payeeAsPayer bool, failedAttempts int, passwo
 
 		_, err := s.Pool.Exec(context.Background(), insertAuthEvent, s.Payer.PayerCustomerId, payerDeviceId, event)
 		if err != nil {
-			fmt.Fprintf(os.Stdout, "failed to insert auth event: %v", err)
+			_, _ = fmt.Fprintf(os.Stdout, "failed to insert auth event: %v", err)
 			return
 		}
 	}
@@ -223,14 +223,14 @@ func (s *Service) InsertProfileChanges(emailChanged bool, phoneChanged bool) {
 	if emailChanged {
 		_, err := s.Pool.Exec(context.Background(), insertProfileChange, s.Payer.PayerCustomerId, "EMAIL")
 		if err != nil {
-			fmt.Fprintf(os.Stdout, "failed to insert profile change: %v", err)
+			_, _ = fmt.Fprintf(os.Stdout, "failed to insert profile change: %v", err)
 			return
 		}
 	}
 	if phoneChanged {
 		_, err := s.Pool.Exec(context.Background(), insertProfileChange, s.Payer.PayerCustomerId, "PHONE")
 		if err != nil {
-			fmt.Fprintf(os.Stdout, "failed to insert profile change: %v", err)
+			_, _ = fmt.Fprintf(os.Stdout, "failed to insert profile change: %v", err)
 			return
 		}
 	}
@@ -267,7 +267,7 @@ func (s *Service) InsertTransaction(amountMinor int64, count int, direction Dire
 	if err != nil {
 		return fmt.Errorf("begin transaction batch: %w", err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	var balance int64
 	redisPipe := s.Redis.TxPipeline()

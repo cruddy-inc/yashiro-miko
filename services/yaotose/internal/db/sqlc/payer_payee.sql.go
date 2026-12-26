@@ -10,8 +10,8 @@ import (
 )
 
 const getPayerPayee = `-- name: GetPayerPayee :one
-SELECT n_payments, total_amount, min_amount, max_amount, first_transaction, last_transaction 
-FROM yaotose.payer_payee 
+SELECT n_payments, total_amount, min_amount, max_amount, first_transaction, last_transaction
+FROM yaotose.payer_payee
 WHERE tenant_id = $1 AND payer_hash = $2 AND payee_hash = $3
 `
 
