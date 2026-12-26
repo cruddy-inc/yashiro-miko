@@ -111,11 +111,7 @@ func TestCasesClosedHandler(t *testing.T) {
 					t.Fatal("expected response body to contain the stored protobuf payload")
 				}
 
-				var status string
-				err := s.Pool.QueryRow(context.Background(),
-					"SELECT status FROM azami.cases_closed WHERE case_id = $1",
-					tt.ExpectedPayload.CaseID,
-				).Scan(&status)
+				status, err := s.fixtures.ClosedCaseStatus(context.Background(), tt.ExpectedPayload.CaseID)
 				if err != nil {
 					t.Fatalf("failed to get cases closed status: %v", err)
 				}

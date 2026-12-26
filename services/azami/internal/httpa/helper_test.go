@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"pkg/db_helper"
 	"testing"
 
 	"github.com/bytedance/sonic"
@@ -15,14 +16,14 @@ import (
 )
 
 type Service struct {
-	router http.Handler
-	Pool   *pgxpool.Pool
+	router   http.Handler
+	fixtures *dbhelper.Service
 }
 
 func NewService(pool *pgxpool.Pool, router http.Handler) *Service {
 	return &Service{
-		router: router,
-		Pool:   pool,
+		router:   router,
+		fixtures: dbhelper.NewService(pool, nil, nil, nil),
 	}
 }
 
@@ -58,25 +59,7 @@ func (s *Service) insertCasesClosed(t *testing.T, caseId string, payload []byte)
 
 	shaCase := ShaNumber(caseId)
 
-	_, err := s.Pool.Exec(ctx, `
-			INSERT INTO azami.cases_closed (
-				case_id,
-				tenant_id,
-				payer_iban_hash,
-				payee_iban_hash,
-				payload,
-				status,
-				created_at
-			) VALUES (
-				$1,
-				'12345',
-				'mimi12345',
-				'sheena12345',
-				$2,
-				'OPEN',
-				CURRENT_TIMESTAMP
-			);
-		`, shaCase, payload)
+	err := s.fixtures.InsertClosedCase(ctx, shaCase, "mimi12345", "sheena12345", payload, "OPEN")
 	if err != nil {
 		t.Fatalf("failed to insert updated cases closed: %v", err)
 	}

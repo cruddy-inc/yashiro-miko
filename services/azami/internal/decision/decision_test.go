@@ -4,14 +4,22 @@ import (
 	db "azami/internal/db/sqlc"
 	"azami/internal/domain"
 	"net/http"
+	"pkg/db_helper"
+	azamiv1 "pkg/gen/azami/v1"
 	httphelper "pkg/http"
+	"pkg/intercept"
 	"pkg/observability"
 	"pkg/testenv"
 	"strings"
 	"testing"
+	"time"
+	tsdomain "tsubaki/domain"
 
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/protobuf/proto"
 )
+
+var secretKey = dbhelper.SecretGenerator()
 
 func ar(t *testing.T) *Service {
 	t.Helper()
@@ -28,7 +36,11 @@ func ar(t *testing.T) *Service {
 
 	queries := db.New(env.Pool)
 
-	d := New(queries, env.Redis)
+	d := New(queries, env.Redis, intercept.LoadFunc[tsdomain.Reroll](func() *tsdomain.Reroll {
+		return &tsdomain.Reroll{
+			CurrentSecretKey: secretKey,
+		}
+	}))
 	reg := observability.NewMetricsRegistry()
 	wrap := httphelper.NewHandler(reg)
 	r := chi.NewRouter()
@@ -43,13 +55,70 @@ func ar(t *testing.T) *Service {
 	return NewService(r, env.Pool)
 }
 
-func TestApprove(t *testing.T) {
+var payerRawIban = "IT53B872179390683191GCNOA8IO8NRL"
+var payeeRawIban = "IT18B872178055764851K0IYGXXLUZ5R"
 
-	healthyPayload := &domain.Decision{
-		CaseID: "chick_fox_fish",
+func ptr[T any](v T) *T {
+	return &v
+}
+
+func (s *Service) InsertAccounts(t *testing.T) {
+	t.Helper()
+	helper := s.fixtures
+	payer, payee := helper.Payer, helper.Payee
+	payer.PayerCustomerId, payee.PayeeCustomerId = helper.InsertCustomer(false)
+	if payer.PayerCustomerId == nil || payee.PayeeCustomerId == nil {
+		t.Fatal("failed to insert customers")
 	}
-	invalidPayload := healthyPayload
-	invalidPayload.CaseID = "Clearly not a json payload"
+	payerID, payeeID := helper.InsertAccounts()
+	if payerID == nil || payeeID == nil {
+		t.Fatal("failed to insert accounts")
+	}
+}
+
+func healthyPayload(t *testing.T) *domain.Decision {
+
+	pay := &azamiv1.AnalystCaseResponse{
+		Status: "OPEN",
+		General: &azamiv1.GeneralSection{
+			CaseId:        "chick_fox_fish",
+			TenantId:      "12345",
+			PayerIbanHash: dbhelper.NewServiceCrypto(payerRawIban, secretKey).HMAC(),
+			PayeeIbanHash: dbhelper.NewServiceCrypto(payeeRawIban, secretKey).HMAC(),
+			FinalDecision: "",
+			Risk:          "",
+			DecidedAt:     time.Now().Format(time.DateOnly),
+		},
+		Yaotose: &azamiv1.YaotoseSection{
+			Decision:        "",
+			TriggeredRules:  nil,
+			AmountEuroMinor: 25000,
+			Scheme:          ptr("INTERNAL"),
+			RemittanceInfo:  ptr("Order #12345"),
+			DecidedAt:       time.Now().Format(time.DateOnly),
+		},
+		Miko: &azamiv1.MikoSection{
+			Degraded: true,
+		},
+	}
+
+	payload, err := proto.Marshal(pay)
+	if err != nil {
+		t.Fatalf("failed to marshal payload: %v", err)
+	}
+
+	return &domain.Decision{
+		CaseID:  "chick_fox_fish",
+		Payload: payload,
+	}
+}
+
+func TestApprove(t *testing.T) {
+	healthyPayload := healthyPayload(t)
+	invalidPayload := &domain.Decision{
+		CaseID:  "Clearly not a json payload",
+		Payload: healthyPayload.Payload,
+	}
 
 	test := []struct {
 		Name            string
@@ -93,6 +162,7 @@ func TestApprove(t *testing.T) {
 				return
 			}
 
+			s.InsertAccounts(t)
 			s.insertCasesClosed(t, tt.Payload.CaseID, false)
 
 			w := s.do(t, http.MethodPost, "/azami/approve", tt.Payload)
@@ -146,6 +216,7 @@ func TestRefuse(t *testing.T) {
 				return
 			}
 
+			s.InsertAccounts(t)
 			s.insertCasesClosed(t, tt.Payload.CaseID, false)
 
 			w := s.do(t, http.MethodPost, "/azami/refuse", tt.Payload)

@@ -10,20 +10,21 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"pkg/db_helper"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Service struct {
-	router http.Handler
-	Pool   *pgxpool.Pool
+	router   http.Handler
+	fixtures *dbhelper.Service
 }
 
 func NewService(router http.Handler, pool *pgxpool.Pool) *Service {
 	return &Service{
-		router: router,
-		Pool:   pool,
+		router:   router,
+		fixtures: dbhelper.NewService(pool, nil, &dbhelper.Payer{PayerRawIban: payerRawIban}, &dbhelper.Payee{PayeeRawIban: payeeRawIban}),
 	}
 }
 
@@ -58,25 +59,7 @@ func (s *Service) insertCasesClosed(t *testing.T, caseId string, mlf bool) {
 		iban = "bad_iban_12345"
 	}
 
-	_, err := s.Pool.Exec(ctx, `
-		INSERT INTO azami.cases_closed (
-			case_id,
-			tenant_id,
-			payer_iban_hash,
-			payee_iban_hash,
-			payload,
-			status,
-			created_at
-		) VALUES (
-			$1,
-			'12345',
-			$2,
-			$3,
-			'{"name": "Yaotose Hinako"}',
-			'CLOSED',
-			CURRENT_TIMESTAMP
-		);
-	`, caseId, iban, iban)
+	err := s.fixtures.InsertClosedCase(ctx, caseId, iban, iban, []byte(`{"name": "Yaotose Hinako"}`), "CLOSED")
 	if err != nil {
 		t.Fatalf("failed to insert cases closed: %v", err)
 	}
