@@ -16,7 +16,7 @@ from miko.core.logging.logger import get_logger
 from miko.core.logging.errors import UnauthorizedError
 from miko.core.settings import Settings
 
-from typing import Any, cast
+from typing import cast
 from openai.types.chat import (
     ChatCompletionMessageParam,
     ChatCompletionSystemMessageParam,
@@ -29,10 +29,11 @@ from openai.types.shared_params import (
     Reasoning
 )
 import json
-from miko.llm.providers.openai.def_schemas import resolve_response_schema
+from miko.llm.providers.openai.openai_def import resolve_response_schema, _map_role_choice
 from pydantic import (
     BaseModel
 )
+from miko.core.decorators.retry import retry_on_api_errors
 
 settings = Settings()
 okitsune = get_logger("llm.openai")
@@ -64,6 +65,7 @@ class OpenAIProvider(LLMProvider):
 
         self._client = AsyncOpenAI(api_key=resolved_key.strip())
 
+    @retry_on_api_errors(max_attempts=2, delay=0.5, max_delay=2)
     async def complete(
         self,
         request: LLMRequest
@@ -72,51 +74,22 @@ class OpenAIProvider(LLMProvider):
         system_prompt = [msg.content for msg in request.messages if msg.role == "system"]
         system_instruction = "\n\n".join(
             content for content in system_prompt if content
-        ) or None
+        ) or omit
 
         input_items: responses.ResponseInputParam = []
 
         for msg in request.messages:
             if msg.role == "system":
                 continue
-            if msg.role == "user":
-                input_items.append(
-                    responses.EasyInputMessageParam(
-                        role="user",
-                        content=msg.content or ""
-                    )
+    
+            input_items.extend(
+                _map_role_choice(
+                    role=msg.role,
+                    text=msg.content,
+                    tool_call_id=msg.tool_call_id,
+                    tool_calls=list(msg.tool_calls),
                 )
-            elif msg.role == "assistant":
-                input_items.append(
-                    responses.EasyInputMessageParam(
-                        role="assistant",
-                        content=msg.content or ""
-                    )
-                )
-
-                for call in msg.tool_calls or []:
-                    input_items.append(
-                        responses.ResponseFunctionToolCallParam(
-                            arguments=json.dumps(call.args, default=str),
-                            call_id=call.tool_call_id or "",
-                            name=call.name,
-                            type="function_call",
-                        )
-                    )
-
-            elif msg.role == "tool":
-                try:
-                    response_payload: Any = json.loads(msg.content or "")
-                except json.JSONDecodeError:
-                    response_payload = {"result": msg.content or ""}
-
-                input_items.append(
-                    responses.response_input_item_param.FunctionCallOutput(
-                        type="function_call_output",
-                        call_id=msg.tool_call_id,
-                        output=json.dumps(response_payload, default=str),
-                    )
-                )
+            )
 
 
         tools: list[responses.ToolParam] | Omit  = []
@@ -140,13 +113,13 @@ class OpenAIProvider(LLMProvider):
         response = await self._client.responses.create(
             model=request.model,
             input=input_items,
-            instructions=system_instruction if system_instruction else omit,
+            instructions=system_instruction if system_instruction is not omit else omit,
             reasoning=Reasoning(
                 effort=request.effort if request.effort else "medium"
             ),
             max_output_tokens=request.max_tokens if request.max_tokens is not None else DEFAULT_MAX_TOKENS,
             max_tool_calls=request.max_tool_calls if request.max_tool_calls is not None else 3,
-            parallel_tool_calls=request.paralel_tool_call if request.paralel_tool_call else False,
+            parallel_tool_calls=request.parallel_tool_call if request.parallel_tool_call else False,
             tools=tools if tools else omit,
             tool_choice=request.tool_choice if request.tool_choice else omit,
             timeout=request.timeout_s if request.timeout_s is not None else 360,
@@ -198,7 +171,8 @@ class OpenAIProvider(LLMProvider):
         content = "\n".join(text_parts) or None
         if content is None and not tool_calls_list:
             raise EmptyResponseError(
-                f"No content; status={response.status}, reason={incomplete_reason}"
+                f"No content; status={response.status}, reason={incomplete_reason}",
+                provider="openai"
             )
 
         return Message(
@@ -207,6 +181,7 @@ class OpenAIProvider(LLMProvider):
             tool_calls=tuple(tool_calls_list),
         )
 
+    @retry_on_api_errors(max_attempts=2, delay=0.5, max_delay=2)
     async def generate[T: BaseModel](
         self,
         request: LLMRequest,
