@@ -51,7 +51,7 @@ data "aws_iam_policy_document" "yashiro-miko-gha-trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:cruddy-inc/yashiro-miko:environment:${var.env}"]
+      values   = ["repo:cruddy-inc@304779305/yashiro-miko@1458816218:environment:${var.env}"]
     }
   }
 }
