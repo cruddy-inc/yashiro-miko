@@ -21,10 +21,11 @@ resource "aws_eip" "yashiro-eip" {
 }
 
 resource "aws_nat_gateway" "yashiro-nat" {
+  count             = length(var.priv_subnet_cidr)
   connectivity_type = "private"
 
   allocation_id = aws_eip.yashiro-eip.id
-  subnet_id     = aws_subnet.yashiro-private-subnet.id
+  subnet_id     = aws_subnet.yashiro-private-subnet[count.index].id
 
   tags = {
     Name = "yashiro-miko-${var.env}-nat"
@@ -58,11 +59,12 @@ resource "aws_route_table_association" "yashiro-public-rt-association" {
 // === PRIVATE ROUTE TABLE ===
 
 resource "aws_route_table" "yashiro-private-rt" {
+  count  = length(var.priv_subnet_cidr)
   vpc_id = aws_vpc.yashiro-vpc.id
 
   route {
     cidr_block = "0.0.0.0/0"
-    gateway_id = aws_nat_gateway.yashiro-nat.id
+    gateway_id = aws_nat_gateway.yashiro-nat[count.index].id
   }
 
   tags = {
@@ -73,5 +75,5 @@ resource "aws_route_table" "yashiro-private-rt" {
 resource "aws_route_table_association" "yashiro-private-rt-association" {
   count          = length(var.priv_subnet_cidr)
   subnet_id      = aws_subnet.yashiro-private-subnet[count.index].id
-  route_table_id = aws_route_table.yashiro-private-rt.id
+  route_table_id = aws_route_table.yashiro-private-rt[count.index].id
 }

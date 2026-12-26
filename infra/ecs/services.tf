@@ -10,9 +10,11 @@ resource "aws_ecs_service" "yashiro-yaotose-service" {
 
   launch_type = "FARGATE"
 
+  for_each = toset(var.security_group["public-backend"])
+
   network_configuration {
     subnets          = var.subnet["public"]
-    security_groups  = [var.security_group["public-backend"]]
+    security_groups  = each.value
     assign_public_ip = true
   }
 
@@ -43,9 +45,11 @@ resource "aws_ecs_service" "yashiro-tsubaki-service" {
 
   launch_type = "FARGATE"
 
+  for_each = toset(var.security_group["private-backend"])
+
   network_configuration {
     subnets          = var.subnet["private"]
-    security_groups  = [var.security_group["private-backend"]]
+    security_groups  = each.value
     assign_public_ip = false
   }
 
@@ -76,9 +80,11 @@ resource "aws_ecs_service" "yashiro-azami-service" {
 
   launch_type = "FARGATE"
 
+  for_each = toset(var.security_group["private-backend"])
+
   network_configuration {
     subnets          = var.subnet["private"]
-    security_groups  = [var.security_group["private-backend"]]
+    security_groups  = each.value
     assign_public_ip = false
   }
 
@@ -109,9 +115,11 @@ resource "aws_ecs_service" "yashiro-oumi-service" {
 
   launch_type = "FARGATE"
 
+  for_each = toset(var.security_group["private-backend"])
+
   network_configuration {
     subnets          = var.subnet["private"]
-    security_groups  = [var.security_group["private-backend"]]
+    security_groups  = each.value
     assign_public_ip = false
   }
 
@@ -129,9 +137,11 @@ resource "aws_ecs_service" "yashiro-otelcol-service" {
   launch_type     = "EC2"
   desired_count   = 1
 
+  for_each = toset(var.security_group["telemetry-bridge"])
+
   network_configuration {
-    subnets          = [var.subnet["private"]]
-    security_groups  = [var.security_group["telemetry-bridge"]]
+    subnets          = var.subnet["private"]
+    security_groups  = each.value
     assign_public_ip = false
   }
 
@@ -157,9 +167,11 @@ resource "aws_ecs_service" "yashiro-loki-service" {
   launch_type     = "EC2"
   desired_count   = 1
 
+  for_each = toset(var.security_group["telemetry"])
+
   network_configuration {
     subnets          = var.subnet["private"]
-    security_groups  = [var.security_group["telemetry"]]
+    security_groups  = each.value
     assign_public_ip = false
   }
 
@@ -185,9 +197,11 @@ resource "aws_ecs_service" "yashiro-tempo-service" {
   launch_type     = "EC2"
   desired_count   = 1
 
+  for_each = toset(var.security_group["telemetry"])
+
   network_configuration {
     subnets          = var.subnet["private"]
-    security_groups  = [var.security_group["telemetry"]]
+    security_groups  = each.value
     assign_public_ip = false
   }
 
@@ -222,9 +236,11 @@ resource "aws_ecs_service" "yashiro-prometheus-service" {
   launch_type     = "EC2"
   desired_count   = 1
 
+  for_each = toset(var.security_group["telemetry"])
+
   network_configuration {
     subnets          = var.subnet["private"]
-    security_groups  = [var.security_group["telemetry"]]
+    security_groups  = each.value
     assign_public_ip = false
   }
 
@@ -251,9 +267,11 @@ resource "aws_ecs_service" "yashiro-grafana-service" {
   launch_type     = "EC2"
   desired_count   = 1
 
+  for_each = toset(var.security_group["telemetry-ui"])
+
   network_configuration {
     subnets          = var.subnet["private"]
-    security_groups  = [var.security_group["telemetry-ui"]]
+    security_groups  = each.value
     assign_public_ip = false
   }
 
