@@ -9,6 +9,7 @@ from miko.llm.base import (
     ResponseTruncatedError,
     ContentFilteredError
 )
+from miko.llm.providers.google_ai.google_ai_def import _map_role_choice
 from miko.core.settings import Settings
 from google import genai
 from google.genai import types
@@ -16,7 +17,6 @@ import os
 from miko.core.logging.logger import get_logger
 from miko.core.logging.errors import UnauthorizedError
 from pydantic import BaseModel
-import json
 from miko.core.decorators.retry import retry_on_api_errors
 
 
@@ -79,7 +79,7 @@ class GoogleAIProvider(LLMProvider):
         self.client =genai.Client(api_key=resolved_key)
 
 
-    @retry_on_api_errors(max_attempts=3, delay=0.5, max_delay=3)
+    @retry_on_api_errors(max_attempts=2, delay=0.5, max_delay=3)
     async def complete(
         self,
         request: LLMRequest
@@ -91,61 +91,19 @@ class GoogleAIProvider(LLMProvider):
 
         contents: list[genai.types.Content] = []
 
-        call_names: dict[str, str] = {}
         for msg in request.messages:
             if msg.role == "system":
                 continue
-
-            if msg.role == "user":
-                contents.append(genai.types.Content(
-                    parts=[genai.types.Part(text= msg.content or "")],
-                    role="user"
-                ))
-
-            elif msg.role == "assistant":
-                parts: list[genai.types.Part] = []
-                if msg.content:
-                    parts.append(genai.types.Part(text=msg.content))
-                for call in msg.tool_calls:
-                    if call.tool_call_id:
-                        call_names[call.tool_call_id] = call.name
-                    parts.append(genai.types.Part(
-                        function_call=genai.types.FunctionCall(
-                            id=call.tool_call_id,
-                            args=call.args,
-                            name=call.name,
-                        ),
-                        thought_signature=call.thought_signature,
-                    )
+            contents.extend(
+                _map_role_choice(
+                    role=msg.role,
+                    content=msg.content if msg.content is not None else "",
+                    name=msg.name,
+                    tool_call_id=msg.tool_call_id,
+                    tool_calls=list(msg.tool_calls)
                 )
-                if parts:
-                    contents.append(genai.types.Content(role="model", parts=parts))
+            )
 
-            elif msg.role == "tool":
-                name = call_names.get(msg.tool_call_id or "")
-
-                response_payload: object
-                try:
-                    response_payload = json.loads(msg.content or "")
-                except json.JSONDecodeError:
-                    response_payload = {"result": msg.content or ""}
-
-                if not isinstance(response_payload, dict):
-                    response_payload = {"result": response_payload}
-                contents.append(
-                    genai.types.Content(
-                        role="user",
-                        parts=[
-                            genai.types.Part(
-                                function_response=genai.types.FunctionResponse(
-                                    id=msg.tool_call_id,
-                                    name=name,
-                                    response=response_payload,
-                                )
-                            )
-                        ],
-                    )
-                )
 
         response = await self.client.aio.models.generate_content(
             model=request.model,
