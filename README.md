@@ -14,6 +14,31 @@ We built this project to explore how those decisions fit together. It’s a lear
   <img src="assets/oumi.gif" alt="Terminal demo of oumi simulating a bank transaction and its fraud review">
 </p>
 
+### How to run it
+* It's suggested to simply copy the repository and run:
+```bash
+git clone https://github.com/cruddy-inc/yashiro-miko && cd yashiro-miko/services/oumi && go run . help
+```
+* Available arguments for `go run . example [args] --short/long` are:
+  * `yaotose`
+  * `tsubaki`
+  * `miko`
+  * `azami`
+  * `oumi`
+
+* Available arguments for `go run . replicate [args] --dry-run` are:
+  * `success`
+  * `blacklist`
+  * `deformed-data`
+  * `account-takeover`
+  * `persuasion-based`
+  * `mule`
+  * `direct-prompt-injection`
+  * `identity`
+  * `rapid-drainage`
+  * `suspicious-foreign-jurisdiction`
+  * `contradictory-data`
+
 ## How a payment gets flagged
 
 `yaotose` normalizes the incoming transaction, looks up the payer’s history with the payee, and evaluates the [YAML rules](services/yaotose/internal/rules/rules.yaml) using `cel-go`. Each matching rule adds its weight to the risk score.
@@ -36,10 +61,10 @@ Both paths return **HTTP 200**. The response body tells the bank whether to cont
 
 ## How the services work together
 
-1. **`yaotose` opens the case.** It uses HMAC to match IBANs and AES-GCM to store them in a recoverable form. For a flagged payment, it records a Protobuf message in the database outbox and publishes it to the Kafka topic `cases.opened`. The message includes the score, matching rules, and transaction details.
-2. **`tsubaki` supplies context.** When `miko` requests more information over gRPC, `tsubaki` decrypts the IBANs and looks up both parties. If one party has no record, it can still return information about the other.
-3. **`miko` reviews the evidence.** The AI agent looks for signs that someone is manipulating the payer. It can recommend escalation, but it can’t release a payment.
-4. **`azami` handles the analyst’s decision.** It consumes `cases.closed` from Kafka and brings the rules and AI assessments together for review. If the analyst approves, `azami` records the transaction. If the analyst refuses, it adds the payee to the blacklist.
+1. **[`yaotose` opens the case.](https://github.com/cruddy-inc/yashiro-miko/tree/main/services/yaotose)** It uses HMAC to match IBANs and AES-GCM to store them in a recoverable form. For a flagged payment, it records a Protobuf message in the database outbox and publishes it to the Kafka topic `cases.opened`. The message includes the score, matching rules, and transaction details.
+2. **[`tsubaki` supplies context.](https://github.com/cruddy-inc/yashiro-miko/tree/main/services/tsubaki)** When `miko` requests more information over gRPC, `tsubaki` decrypts the IBANs and looks up both parties. If one party has no record, it can still return information about the other.
+3. **[`miko` reviews the evidence.](https://github.com/cruddy-inc/yashiro-miko/tree/main/services/miko)** The AI agent looks for signs that someone is manipulating the payer. It can recommend escalation, but it can’t release a payment.
+4. **[`azami` handles the analyst’s decision.](https://github.com/cruddy-inc/yashiro-miko/tree/main/services/azami)** It consumes `cases.closed` from Kafka and brings the rules and AI assessments together for review. If the analyst approves, `azami` records the transaction. If the analyst refuses, it adds the payee to the blacklist.
 
 The [`oumi demo`](#see-it-in-action) stands in for the bank and mocks `miko`’s part in this flow.
 
@@ -49,10 +74,10 @@ The [`oumi demo`](#see-it-in-action) stands in for the bank and mocks `miko`’s
 
 | Job | Schedule | Purpose |
 | --- | --- | --- |
-| `reroll` | Every 30 days | Rotate the key used for HMAC and AES-GCM. |
-| `currency` | Every 6 hours | Refresh exchange rates in memory. |
-| `cases_opened` | Every 200 ms | Retry unpublished cases with backoff and move persistent failures to a dead-letter queue. |
-| `cases_closed` | Every 6 hours | Delete expired closed cases from the database. |
+| [`reroll`](https://github.com/cruddy-inc/yashiro-miko/tree/main/services/tsubaki/internal/jobs/reroll) | Every 30 days | Rotate the key used for HMAC and AES-GCM. |
+| [`currency`](https://github.com/cruddy-inc/yashiro-miko/tree/main/services/tsubaki/internal/jobs/currency) | Every 6 hours | Refresh exchange rates in memory. |
+| [`cases_opened`](https://github.com/cruddy-inc/yashiro-miko/tree/main/services/tsubaki/internal/jobs/cases_opened) | Every 200 ms | Retry unpublished cases with backoff and move persistent failures to a dead-letter queue. |
+| [`cases_closed`](https://github.com/cruddy-inc/yashiro-miko/tree/main/services/tsubaki/internal/jobs/cases_closed) | Every 6 hours | Delete expired closed cases from the database. |
 
 ## Why focus on credit transfers?
 
@@ -78,4 +103,4 @@ In the second half of 2024, fraud accounted for roughly **0.001% of credit trans
 
 ## How we used AI
 
-We used AI to polish the writing, generate the database schema for `oumi` and the YAML rules for `yaotose`, and help write tests and automate repetitive work. We developed the original idea, designed the architecture, wrote the remaining code, and handled the refactoring.
+We came up with the idea for `yashiro-miko` and designed its architecture. We used AI to polish the documentation, generate the database schema for `oumi` and the YAML rules for `yaotose`, and automate repetitive tasks. AI also helped us write and refactor code, find and fix bugs, and build integration tests. For example, we used it to consolidate database test helpers, separate IBAN hashes from encrypted IBANs in our Protobuf messages, and more.
