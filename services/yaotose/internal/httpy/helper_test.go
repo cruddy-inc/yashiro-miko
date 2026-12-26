@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"pkg/crypto"
+	"pkg/db_helper"
 	"testing"
 	"time"
 	"yaotose/internal/normalize"
@@ -20,18 +21,18 @@ import (
 )
 
 type Service struct {
-	router http.Handler
-	Redis  *redis.Client
-	Kafka  *kgo.Client
-	Pool   *pgxpool.Pool
+	router   http.Handler
+	Redis    *redis.Client
+	Kafka    *kgo.Client
+	fixtures *dbhelper.Service
 }
 
 func NewService(router http.Handler, redis *redis.Client, kafka *kgo.Client, pool *pgxpool.Pool) *Service {
 	return &Service{
-		router: router,
-		Redis:  redis,
-		Kafka:  kafka,
-		Pool:   pool,
+		router:   router,
+		Redis:    redis,
+		Kafka:    kafka,
+		fixtures: dbhelper.NewService(pool, nil, nil, nil),
 	}
 }
 
@@ -95,34 +96,7 @@ func (s *Service) insertPayerPayee(t *testing.T, payerNormIban string, payeeNorm
 			// add an hour per each transaction (iteration, huhuh)
 			addTime := int64(i * 3600)
 
-			_, err := s.Pool.Exec(ctx, `
-				INSERT INTO yaotose.payer_payee (
-					tenant_id,
-					payer_hash,
-					payee_hash,
-					total_amount,
-					min_amount,
-					max_amount,
-					first_transaction,
-					last_transaction
-				) VALUES (
-					'12345',
-					$1, 
-					$2, 
-					$3, -- total_amount (of this transaction)
-					$4, -- min_amount (of this transaction)
-					$5, -- max_amount (of this transaction)
-					EXTRACT(EPOCH FROM now())::bigint + $6, -- first_transaction
-					EXTRACT(EPOCH FROM now())::bigint + $7  -- last_transaction
-				) 
-				ON CONFLICT (tenant_id, payer_hash, payee_hash) 
-				DO UPDATE SET 
-					n_payments = payer_payee.n_payments + 1, 
-					total_amount = payer_payee.total_amount + EXCLUDED.total_amount, 
-					min_amount = LEAST(payer_payee.min_amount, EXCLUDED.min_amount), 
-					max_amount = GREATEST(payer_payee.max_amount, EXCLUDED.max_amount), 
-					last_transaction = EXCLUDED.last_transaction; -- Uses the advanced time from EXCLUDED`,
-				payerToken, payeeToken, currentAmount, currentAmount, currentAmount, addTime, addTime)
+			err := s.fixtures.InsertPayerPayee(ctx, payerToken, payeeToken, currentAmount, time.Now().Unix()+addTime)
 			if err != nil {
 				t.Fatalf("failed to insert payer to payee transaction: %v", err)
 			}
@@ -173,21 +147,7 @@ func (s *Service) insertBlacklist(t *testing.T, payeeNormIban string, redis bool
 		}
 	}
 
-	_, err = s.Pool.Exec(context.Background(), `
-		INSERT INTO yaotose.blacklist (
-			tenant_id,
-			iban_hash,
-			ai_message,
-			expires_at
-		) VALUES (
-			$1,
-			$2,
-			'GYAHAHAHA, IT IS A TEST',
-			now() + interval '24 hours'
-		) ON CONFLICT (tenant_id, iban_hash) DO UPDATE SET 
-			ai_message = EXCLUDED.ai_message,
-			expires_at = GREATEST(COALESCE(blacklist.expires_at, now()), now() + interval '24 hours');
-	`, "12345", payeeToken)
+	err = s.fixtures.InsertBlacklistEntry(context.Background(), payeeToken, "GYAHAHAHA, IT IS A TEST")
 	if err != nil {
 		t.Fatalf("failed to insert blacklisted user: %v", err)
 	}
