@@ -71,3 +71,19 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 	)
 	return err
 }
+
+const updateAccountBalance = `-- name: UpdateAccountBalance :exec
+UPDATE bank.accounts AS acc
+SET available_balance_minor = acc.available_balance_minor - $1::bigint
+WHERE acc.iban = $2
+`
+
+type UpdateAccountBalanceParams struct {
+	AmountMinor int64
+	PayerIban   string
+}
+
+func (q *Queries) UpdateAccountBalance(ctx context.Context, arg UpdateAccountBalanceParams) error {
+	_, err := q.db.Exec(ctx, updateAccountBalance, arg.AmountMinor, arg.PayerIban)
+	return err
+}

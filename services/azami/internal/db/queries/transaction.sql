@@ -34,3 +34,8 @@ INSERT INTO bank.transactions (
     sqlc.arg('counterparty_iban')::text,
     sqlc.arg('remittance_info')::text
 );
+
+-- name: UpdateAccountBalance :exec
+UPDATE bank.accounts AS acc
+SET available_balance_minor = acc.available_balance_minor - sqlc.arg('amount_minor')::bigint
+WHERE acc.iban = sqlc.arg('payer_iban');
