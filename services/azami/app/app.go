@@ -13,8 +13,10 @@ import (
 	"pkg"
 	"pkg/failure"
 	httphelper "pkg/http"
+	"pkg/intercept"
 	"pkg/observability"
 	"time"
+	"tsubaki/domain"
 
 	"github.com/go-chi/chi/middleware"
 	"github.com/go-chi/chi/v5"
@@ -22,13 +24,19 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-type Azami struct {
-	p *pkg.Options
+type SubDependencies struct {
+	SecretKey intercept.Loader[domain.Reroll]
 }
 
-func NewAzami(p *pkg.Options) *Azami {
+type Azami struct {
+	sub *SubDependencies
+	p   *pkg.Options
+}
+
+func NewAzami(sub *SubDependencies, p *pkg.Options) *Azami {
 	return &Azami{
-		p: p,
+		sub: sub,
+		p:   p,
 	}
 }
 
@@ -37,7 +45,7 @@ func (a *Azami) Run(ctx context.Context) {
 
 	azami := httpa.New(queries)
 	consumer := consumer.New(a.p.Kafka, queries)
-	decision := decision.New(queries, a.p.Redis)
+	decision := decision.New(queries, a.p.Redis, a.sub.SecretKey)
 
 	g, errCtx := errgroup.WithContext(ctx)
 	g.SetLimit(4)

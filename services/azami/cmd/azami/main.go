@@ -12,6 +12,7 @@ import (
 	"pkg/observability"
 	"pkg/parameter"
 	"syscall"
+	"tsubaki/domain"
 
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
@@ -122,7 +123,9 @@ func main() {
 	defer redisClient.Close()
 	defer kafkaClient.Close()
 
-	a := app.NewAzami(&pkg.Options{
+	a := app.NewAzami(&app.SubDependencies{
+		SecretKey: domain.RerollNew(&domain.Reroll{}),
+	}, &pkg.Options{
 		Pool:  pool,
 		Kafka: kafkaClient,
 		Redis: redisClient,

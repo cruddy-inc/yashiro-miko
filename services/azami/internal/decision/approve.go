@@ -4,9 +4,12 @@ import (
 	db "azami/internal/db/sqlc"
 	"azami/internal/domain"
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"pkg/crypto"
 	"pkg/errlog"
 	"pkg/failure"
 	azamiv1 "pkg/gen/azami/v1"
@@ -111,18 +114,66 @@ func (d *Decision) Approve(w http.ResponseWriter, req *http.Request) bool {
 		return false
 	}
 
+	normalizeCtx, normalizeSpan := tracer.Start(rootCtx, "approve.iban.hash.normalize")
+	defer normalizeSpan.End()
+
+	secret := d.SecretKey.Load()
+
+	payeeCipherBytes, err := base64.StdEncoding.DecodeString(payload.General.PayeeIbanHash)
+	if err != nil {
+		err = failure.Wrap("tsubaki.grpc.payee.iban.hash.cipher.decode", err)
+		errlog.Resource(normalizeCtx, nil, "payee_iban_hash_cipher_decode", failure.MalformedError, err)
+		return false
+	}
+
+	payerCipherBytes, err := base64.StdEncoding.DecodeString(payload.General.PayerIbanHash)
+	if err != nil {
+		err = failure.Wrap("tsubaki.grpc.payer.iban.hash.cipher.decode", err)
+		errlog.Resource(normalizeCtx, nil, "payer_iban_hash_cipher_decode", failure.MalformedError, err)
+		return false
+	}
+
+	secretKey, err := hex.DecodeString(secret.CurrentSecretKey)
+	if err != nil {
+		err = failure.Wrap("tsubaki.grpc.secret.key.decode", err)
+		errlog.Internal(normalizeCtx, nil, "secret_key_decode", failure.InternalGeneralError, err)
+		return false
+	}
+
+	payeeRawIban, err := crypto.Decrypt(string(secretKey), payeeCipherBytes)
+	if err != nil {
+		err = failure.Wrap("tsubaki.grpc.payee.iban.hash.decrypt", err)
+		errlog.Resource(normalizeCtx, nil, "payee_iban_hash_decrypt", failure.MalformedError, err)
+		return false
+	}
+	payerRawIban, err := crypto.Decrypt(string(secretKey), payerCipherBytes)
+	if err != nil {
+		err = failure.Wrap("tsubaki.grpc.payer.iban.hash.decrypt", err)
+		errlog.Resource(normalizeCtx, nil, "payer_iban_hash_decrypt", failure.MalformedError, err)
+		return false
+	}
+
 	err = d.Queries.InsertTransaction(databaseCtx, db.InsertTransactionParams{
 		BookingDate:      pgtype.Date{Time: t, Valid: true},
 		AmountMinor:      payload.Yaotose.AmountEuroMinor,
 		Currency:         "EUR",
 		Scheme:           *payload.Yaotose.Scheme,
-		CounterpartyIban: payload.General.PayeeIbanHash,
+		CounterpartyIban: payeeRawIban,
 		RemittanceInfo:   *payload.Yaotose.RemittanceInfo,
-		PayerIban:        payload.General.PayerIbanHash,
+		PayerIban:        payerRawIban,
 	})
 	if err != nil {
 		err = failure.Wrap("azami.database.cases.closed.finalized.transaction.insert", err)
 		return errlog.Database(databaseCtx, w, "cases_closed_finalized_transaction_insert", err)
+	}
+
+	err = d.Queries.UpdateAccountBalance(databaseCtx, db.UpdateAccountBalanceParams{
+		AmountMinor: payload.Yaotose.AmountEuroMinor,
+		PayerIban:   payerRawIban,
+	})
+	if err != nil {
+		err = failure.Wrap("azami.database.cases.closed.finalized.account.balance.update", err)
+		return errlog.Database(databaseCtx, w, "cases_closed_finalized_account_balance_update", err)
 	}
 
 	w.Header().Set("Content-Type", "application/json")

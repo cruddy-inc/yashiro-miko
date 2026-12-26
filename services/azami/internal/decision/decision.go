@@ -2,18 +2,22 @@ package decision
 
 import (
 	db "azami/internal/db/sqlc"
+	"pkg/intercept"
+	"tsubaki/domain"
 
 	"github.com/redis/go-redis/v9"
 )
 
 type Decision struct {
-	Queries *db.Queries
-	Redis   *redis.Client
+	Queries   *db.Queries
+	SecretKey intercept.Loader[domain.Reroll]
+	Redis     *redis.Client
 }
 
-func New(queries *db.Queries, redis *redis.Client) *Decision {
+func New(queries *db.Queries, redis *redis.Client, secretKey intercept.Loader[domain.Reroll]) *Decision {
 	return &Decision{
-		Queries: queries,
-		Redis:   redis,
+		Queries:   queries,
+		Redis:     redis,
+		SecretKey: secretKey,
 	}
 }
