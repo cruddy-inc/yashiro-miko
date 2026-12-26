@@ -498,3 +498,12 @@ func (s *Service) InsertPayerAuthEvents(ctx context.Context, payerID pgtype.UUID
 	}
 	return nil
 }
+
+func (s *Service) ApprovalState(ctx context.Context, payer, payee, payerHash, payeeHash string) (balance, debits, history int64, err error) {
+	err = s.Pool.QueryRow(ctx, `
+ SELECT a.available_balance_minor,
+ (SELECT count(*) FROM bank.transactions t WHERE t.account_id=a.account_id AND t.direction='DEBIT' AND t.counterparty_iban=$2),
+ (SELECT count(*) FROM yaotose.payer_payee WHERE payer_hash=$3 AND payee_hash=$4)
+ FROM bank.accounts a WHERE a.iban=$1`, payer, payee, payerHash, payeeHash).Scan(&balance, &debits, &history)
+	return
+}

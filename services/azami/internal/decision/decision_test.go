@@ -1,9 +1,12 @@
 package decision
 
 import (
-	db "azami/internal/db/sqlc"
 	"azami/internal/domain"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
+	"pkg/crypto"
 	"pkg/db_helper"
 	azamiv1 "pkg/gen/azami/v1"
 	httphelper "pkg/http"
@@ -34,9 +37,7 @@ func ar(t *testing.T) *Service {
 		}
 	})
 
-	queries := db.New(env.Pool)
-
-	d := New(queries, env.Redis, intercept.LoadFunc[tsdomain.Reroll](func() *tsdomain.Reroll {
+	d := New(env.Pool, env.Redis, intercept.LoadFunc[tsdomain.Reroll](func() *tsdomain.Reroll {
 		return &tsdomain.Reroll{
 			CurrentSecretKey: secretKey,
 		}
@@ -78,16 +79,29 @@ func (s *Service) InsertAccounts(t *testing.T) {
 
 func healthyPayload(t *testing.T) *domain.Decision {
 
+	key, err := hex.DecodeString(secretKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encrypt := func(iban string) string {
+		ciphertext, err := crypto.EncryptVaultIban(key, iban)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.StdEncoding.EncodeToString(ciphertext)
+	}
 	pay := &azamiv1.AnalystCaseResponse{
 		Status: "OPEN",
 		General: &azamiv1.GeneralSection{
-			CaseId:        "chick_fox_fish",
-			TenantId:      "12345",
-			PayerIbanHash: dbhelper.NewServiceCrypto(payerRawIban, secretKey).HMAC(),
-			PayeeIbanHash: dbhelper.NewServiceCrypto(payeeRawIban, secretKey).HMAC(),
-			FinalDecision: "",
-			Risk:          "",
-			DecidedAt:     time.Now().Format(time.DateOnly),
+			CaseId:              "chick_fox_fish",
+			TenantId:            "12345",
+			PayerIbanHash:       dbhelper.NewServiceCrypto(payerRawIban, secretKey).HMAC(),
+			PayeeIbanHash:       dbhelper.NewServiceCrypto(payeeRawIban, secretKey).HMAC(),
+			PayerIbanCiphertext: encrypt(payerRawIban),
+			PayeeIbanCiphertext: encrypt(payeeRawIban),
+			FinalDecision:       "",
+			Risk:                "",
+			DecidedAt:           time.Now().Format(time.DateOnly),
 		},
 		Yaotose: &azamiv1.YaotoseSection{
 			Decision:        "",
@@ -163,13 +177,13 @@ func TestApprove(t *testing.T) {
 			}
 
 			s.InsertAccounts(t)
-			s.insertCasesClosed(t, tt.Payload.CaseID, false)
-
-			w := s.do(t, http.MethodPost, "/azami/approve", tt.Payload)
-
-			if w.Result().StatusCode != 200 {
-				t.Fatalf("expected status code 200, got %d", w.Result().StatusCode)
+			s.storeApproval(t, tt.Payload.Payload)
+			w := s.do(t, http.MethodPost, "/azami/approve", &domain.Decision{CaseID: tt.Payload.CaseID})
+			var response map[string]string
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &response) != nil || response["status"] != "APPROVED" || response["case_id"] != tt.Payload.CaseID {
+				t.Fatalf("unexpected approval response: %d %s", w.Code, w.Body.String())
 			}
+			s.checkApproval(t, 25000, 1)
 		})
 	}
 }
@@ -224,6 +238,54 @@ func TestRefuse(t *testing.T) {
 			if w.Result().StatusCode != 200 {
 				t.Fatalf("expected status code 200, got %d", w.Result().StatusCode)
 			}
+		})
+	}
+}
+
+func (s *Service) storeApproval(t *testing.T, payload []byte) {
+	t.Helper()
+	err := s.fixtures.InsertClosedCase(t.Context(), "chick_fox_fish", dbhelper.NewServiceCrypto(payerRawIban, secretKey).HMAC(), dbhelper.NewServiceCrypto(payeeRawIban, secretKey).HMAC(), payload, "CLOSED")
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s *Service) checkApproval(t *testing.T, balance, count int64) {
+	t.Helper()
+	got, debits, history, err := s.fixtures.ApprovalState(t.Context(), payerRawIban, payeeRawIban, dbhelper.NewServiceCrypto(payerRawIban, secretKey).HMAC(), dbhelper.NewServiceCrypto(payeeRawIban, secretKey).HMAC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != balance || debits != count || history != count {
+		t.Fatalf("balance %d, debits %d, history %d", got, debits, history)
+	}
+}
+
+func TestApprovalFailure(t *testing.T) {
+	for _, name := range []string{"HMAC instead of ciphertext", "invalid scheme rolls back history"} {
+		t.Run(name, func(t *testing.T) {
+			s := ar(t)
+			s.InsertAccounts(t)
+			req := healthyPayload(t)
+			var payload azamiv1.AnalystCaseResponse
+			if err := proto.Unmarshal(req.Payload, &payload); err != nil {
+				t.Fatal(err)
+			}
+			if name == "HMAC instead of ciphertext" {
+				payload.General.PayerIbanCiphertext = payload.General.PayerIbanHash
+			} else {
+				payload.Yaotose.Scheme = ptr("INVALID")
+			}
+			data, err := proto.Marshal(&payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.storeApproval(t, data)
+			w := s.do(t, http.MethodPost, "/azami/approve", req)
+			if w.Code < 400 {
+				t.Fatalf("expected approval failure, got %d", w.Code)
+			}
+			s.checkApproval(t, 50000, 0)
 		})
 	}
 }
