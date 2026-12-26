@@ -1,2 +1,2 @@
-env      = "staging"
-vpc_cidr = "1.0.0.0/16"
+env    = "staging"
+region = "eu-north-1"

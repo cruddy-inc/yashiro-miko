@@ -1,3 +1,8 @@
+variable "region" {
+  description = "Region where the resources will be created"
+  type        = string
+}
+
 variable "env" {
   description = "Deployment environment (staging/prod)"
   type        = string

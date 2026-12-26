@@ -30,3 +30,10 @@ module "non_ecs" {
   security_group = module.network.yashiro_security_group_ids
   subnet         = module.network.yashiro_subnets_ids
 }
+
+module "ecr" {
+  source = "./ecr"
+
+  env    = var.env
+  region = var.region
+}
