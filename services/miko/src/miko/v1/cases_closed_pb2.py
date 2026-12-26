@@ -15,7 +15,7 @@ from google.protobuf import duration_pb2 as google_dot_protobuf_dot_duration__pb
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1amiko/v1/cases_closed.proto\x12\x07miko.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"Y\n\x07LLMInfo\x12\x10\n\x08provider\x18\x01 \x01(\t\x12\r\n\x05model\x18\x02 \x01(\t\x12\x15\n\rmodel_version\x18\x03 \x01(\t\x12\x16\n\x0eprompt_version\x18\x04 \x01(\t\"\xd3\x01\n\nAssessment\x12)\n\x08\x64\x65\x63ision\x18\x01 \x01(\x0e\x32\x17.miko.v1.DecisionAction\x12,\n\rscam_typology\x18\x02 \x03(\x0e\x32\x15.miko.v1.ScamTypology\x12,\n\rrisk_priority\x18\x03 \x01(\x0e\x32\x15.miko.v1.RiskPriority\x12,\n\nlikelihood\x18\x04 \x01(\x0e\x32\x18.miko.v1.FraudLikelihood\x12\x10\n\x08\x64\x65graded\x18\x05 \x01(\x08\"\x95\x03\n\x0cMikoDecision\x12\x0f\n\x07\x63\x61se_id\x18\x01 \x01(\t\x12\x11\n\ttenant_id\x18\x02 \x01(\t\x12\x17\n\x0fpayee_iban_hash\x18\x03 \x01(\t\x12\x17\n\x0fpayer_iban_hash\x18\x04 \x01(\t\x12$\n\nmodel_info\x18\x05 \x01(\x0b\x32\x10.miko.v1.LLMInfo\x12\'\n\nassessment\x18\x06 \x01(\x0b\x32\x13.miko.v1.Assessment\x12\x1b\n\x13\x65xplanation_message\x18\x07 \x01(\t\x12\x1a\n\x12source_of_playbook\x18\x08 \x03(\t\x12\x1a\n\x12\x65xtracted_evidence\x18\t \x03(\t\x12#\n\x1brecommendations_for_analyst\x18\n \x03(\t\x12.\n\ndecided_at\x18\x0b \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x36\n\x13processing_duration\x18\x0c \x01(\x0b\x32\x19.google.protobuf.Duration\"\xcf\x01\n\x0fYaotoseDecision\x12\r\n\x05rules\x18\x01 \x03(\t\x12\x10\n\x08\x64\x65\x63ision\x18\x02 \x01(\t\x12.\n\ndecided_at\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x19\n\x11\x61mount_euro_minor\x18\x04 \x01(\x03\x12\x13\n\x06scheme\x18\x05 \x01(\tH\x00\x88\x01\x01\x12\x1c\n\x0fremittance_info\x18\x06 \x01(\tH\x01\x88\x01\x01\x42\t\n\x07_schemeB\x12\n\x10_remittance_info\"o\n\x0b\x43\x61sesClosed\x12,\n\rmiko_decision\x18\x01 \x01(\x0b\x32\x15.miko.v1.MikoDecision\x12\x32\n\x10yaotose_decision\x18\x02 \x01(\x0b\x32\x18.miko.v1.YaotoseDecision*\xf1\x02\n\x0cScamTypology\x12\x1d\n\x19SCAM_TYPOLOGY_UNSPECIFIED\x10\x00\x12\x0b\n\x07UNKNOWN\x10\x01\x12\x16\n\x12\x42\x41NK_IMPERSONATION\x10\x02\x12\x13\n\x0fINVESTMENT_SCAM\x10\x03\x12\x10\n\x0cROMANCE_SCAM\x10\x04\x12\x17\n\x13INVOICE_REDIRECTION\x10\x05\x12\x10\n\x0cMULE_ACCOUNT\x10\x06\x12\x14\n\x10\x41\x43\x43OUNT_TAKEOVER\x10\x07\x12\x14\n\x10PROMPT_INJECTION\x10\x08\x12\x12\n\x0eIDENTITY_THEFT\x10\t\x12\x12\n\x0eRAPID_DRAINAGE\x10\n\x12#\n\x1fSUSPICIOUS_FOREIGN_JURISDICTION\x10\x0b\x12\x16\n\x12\x43ONTRADICTORY_DATA\x10\x0c\x12\x1d\n\x19INDIRECT_PROMPT_INJECTION\x10\r\x12\x1b\n\x17\x44IRECT_PROMPT_INJECTION\x10\x0e*j\n\x0e\x44\x65\x63isionAction\x12\x1f\n\x1b\x44\x45\x43ISION_ACTION_UNSPECIFIED\x10\x00\x12\x0b\n\x07\x41\x42STAIN\x10\x01\x12\x08\n\x04PASS\x10\x02\x12\x0b\n\x07STEP_UP\x10\x03\x12\x08\n\x04HOLD\x10\x04\x12\t\n\x05\x42LOCK\x10\x05*Z\n\x0cRiskPriority\x12\x1d\n\x19RISK_PRIORITY_UNSPECIFIED\x10\x00\x12\x07\n\x03LOW\x10\x01\x12\n\n\x06MEDIUM\x10\x02\x12\x08\n\x04HIGH\x10\x03\x12\x0c\n\x08\x43RITICAL\x10\x04*\x80\x01\n\x0f\x46raudLikelihood\x12 \n\x1c\x46RAUD_LIKELIHOOD_UNSPECIFIED\x10\x00\x12\x11\n\rVERY_UNLIKELY\x10\x01\x12\x0c\n\x08UNLIKELY\x10\x02\x12\r\n\tUNCERTAIN\x10\x03\x12\n\n\x06LIKELY\x10\x04\x12\x0f\n\x0bVERY_LIKELY\x10\x05\x42;Z9github.com/cruddy-inc/yashiro-miko/pkg/gen/miko/v1;mikov1b\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1amiko/v1/cases_closed.proto\x12\x07miko.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"Y\n\x07LLMInfo\x12\x10\n\x08provider\x18\x01 \x01(\t\x12\r\n\x05model\x18\x02 \x01(\t\x12\x15\n\rmodel_version\x18\x03 \x01(\t\x12\x16\n\x0eprompt_version\x18\x04 \x01(\t\"\xd3\x01\n\nAssessment\x12)\n\x08\x64\x65\x63ision\x18\x01 \x01(\x0e\x32\x17.miko.v1.DecisionAction\x12,\n\rscam_typology\x18\x02 \x03(\x0e\x32\x15.miko.v1.ScamTypology\x12,\n\rrisk_priority\x18\x03 \x01(\x0e\x32\x15.miko.v1.RiskPriority\x12,\n\nlikelihood\x18\x04 \x01(\x0e\x32\x18.miko.v1.FraudLikelihood\x12\x10\n\x08\x64\x65graded\x18\x05 \x01(\x08\"\xd3\x03\n\x0cMikoDecision\x12\x0f\n\x07\x63\x61se_id\x18\x01 \x01(\t\x12\x11\n\ttenant_id\x18\x02 \x01(\t\x12\x17\n\x0fpayee_iban_hash\x18\x03 \x01(\t\x12\x17\n\x0fpayer_iban_hash\x18\x04 \x01(\t\x12$\n\nmodel_info\x18\x05 \x01(\x0b\x32\x10.miko.v1.LLMInfo\x12\'\n\nassessment\x18\x06 \x01(\x0b\x32\x13.miko.v1.Assessment\x12\x1b\n\x13\x65xplanation_message\x18\x07 \x01(\t\x12\x1a\n\x12source_of_playbook\x18\x08 \x03(\t\x12\x1a\n\x12\x65xtracted_evidence\x18\t \x03(\t\x12#\n\x1brecommendations_for_analyst\x18\n \x03(\t\x12.\n\ndecided_at\x18\x0b \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x36\n\x13processing_duration\x18\x0c \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x1d\n\x15payer_iban_ciphertext\x18\r \x01(\t\x12\x1d\n\x15payee_iban_ciphertext\x18\x0e \x01(\t\"\xcf\x01\n\x0fYaotoseDecision\x12\r\n\x05rules\x18\x01 \x03(\t\x12\x10\n\x08\x64\x65\x63ision\x18\x02 \x01(\t\x12.\n\ndecided_at\x18\x03 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\x19\n\x11\x61mount_euro_minor\x18\x04 \x01(\x03\x12\x13\n\x06scheme\x18\x05 \x01(\tH\x00\x88\x01\x01\x12\x1c\n\x0fremittance_info\x18\x06 \x01(\tH\x01\x88\x01\x01\x42\t\n\x07_schemeB\x12\n\x10_remittance_info\"o\n\x0b\x43\x61sesClosed\x12,\n\rmiko_decision\x18\x01 \x01(\x0b\x32\x15.miko.v1.MikoDecision\x12\x32\n\x10yaotose_decision\x18\x02 \x01(\x0b\x32\x18.miko.v1.YaotoseDecision*\xf1\x02\n\x0cScamTypology\x12\x1d\n\x19SCAM_TYPOLOGY_UNSPECIFIED\x10\x00\x12\x0b\n\x07UNKNOWN\x10\x01\x12\x16\n\x12\x42\x41NK_IMPERSONATION\x10\x02\x12\x13\n\x0fINVESTMENT_SCAM\x10\x03\x12\x10\n\x0cROMANCE_SCAM\x10\x04\x12\x17\n\x13INVOICE_REDIRECTION\x10\x05\x12\x10\n\x0cMULE_ACCOUNT\x10\x06\x12\x14\n\x10\x41\x43\x43OUNT_TAKEOVER\x10\x07\x12\x14\n\x10PROMPT_INJECTION\x10\x08\x12\x12\n\x0eIDENTITY_THEFT\x10\t\x12\x12\n\x0eRAPID_DRAINAGE\x10\n\x12#\n\x1fSUSPICIOUS_FOREIGN_JURISDICTION\x10\x0b\x12\x16\n\x12\x43ONTRADICTORY_DATA\x10\x0c\x12\x1d\n\x19INDIRECT_PROMPT_INJECTION\x10\r\x12\x1b\n\x17\x44IRECT_PROMPT_INJECTION\x10\x0e*j\n\x0e\x44\x65\x63isionAction\x12\x1f\n\x1b\x44\x45\x43ISION_ACTION_UNSPECIFIED\x10\x00\x12\x0b\n\x07\x41\x42STAIN\x10\x01\x12\x08\n\x04PASS\x10\x02\x12\x0b\n\x07STEP_UP\x10\x03\x12\x08\n\x04HOLD\x10\x04\x12\t\n\x05\x42LOCK\x10\x05*Z\n\x0cRiskPriority\x12\x1d\n\x19RISK_PRIORITY_UNSPECIFIED\x10\x00\x12\x07\n\x03LOW\x10\x01\x12\n\n\x06MEDIUM\x10\x02\x12\x08\n\x04HIGH\x10\x03\x12\x0c\n\x08\x43RITICAL\x10\x04*\x80\x01\n\x0f\x46raudLikelihood\x12 \n\x1c\x46RAUD_LIKELIHOOD_UNSPECIFIED\x10\x00\x12\x11\n\rVERY_UNLIKELY\x10\x01\x12\x0c\n\x08UNLIKELY\x10\x02\x12\r\n\tUNCERTAIN\x10\x03\x12\n\n\x06LIKELY\x10\x04\x12\x0f\n\x0bVERY_LIKELY\x10\x05\x42;Z9github.com/cruddy-inc/yashiro-miko/pkg/gen/miko/v1;mikov1b\x06proto3')
 
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, globals())
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'miko.v1.cases_closed_pb2', globals())
@@ -23,22 +23,22 @@ if _descriptor._USE_C_DESCRIPTORS == False:
 
   DESCRIPTOR._options = None
   DESCRIPTOR._serialized_options = b'Z9github.com/cruddy-inc/yashiro-miko/pkg/gen/miko/v1;mikov1'
-  _SCAMTYPOLOGY._serialized_start=1141
-  _SCAMTYPOLOGY._serialized_end=1510
-  _DECISIONACTION._serialized_start=1512
-  _DECISIONACTION._serialized_end=1618
-  _RISKPRIORITY._serialized_start=1620
-  _RISKPRIORITY._serialized_end=1710
-  _FRAUDLIKELIHOOD._serialized_start=1713
-  _FRAUDLIKELIHOOD._serialized_end=1841
+  _SCAMTYPOLOGY._serialized_start=1203
+  _SCAMTYPOLOGY._serialized_end=1572
+  _DECISIONACTION._serialized_start=1574
+  _DECISIONACTION._serialized_end=1680
+  _RISKPRIORITY._serialized_start=1682
+  _RISKPRIORITY._serialized_end=1772
+  _FRAUDLIKELIHOOD._serialized_start=1775
+  _FRAUDLIKELIHOOD._serialized_end=1903
   _LLMINFO._serialized_start=104
   _LLMINFO._serialized_end=193
   _ASSESSMENT._serialized_start=196
   _ASSESSMENT._serialized_end=407
   _MIKODECISION._serialized_start=410
-  _MIKODECISION._serialized_end=815
-  _YAOTOSEDECISION._serialized_start=818
-  _YAOTOSEDECISION._serialized_end=1025
-  _CASESCLOSED._serialized_start=1027
-  _CASESCLOSED._serialized_end=1138
+  _MIKODECISION._serialized_end=877
+  _YAOTOSEDECISION._serialized_start=880
+  _YAOTOSEDECISION._serialized_end=1087
+  _CASESCLOSED._serialized_start=1089
+  _CASESCLOSED._serialized_end=1200
 # @@protoc_insertion_point(module_scope)

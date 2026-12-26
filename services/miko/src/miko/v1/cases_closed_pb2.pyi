@@ -75,14 +75,16 @@ class LLMInfo(_message.Message):
     def __init__(self, provider: _Optional[str] = ..., model: _Optional[str] = ..., model_version: _Optional[str] = ..., prompt_version: _Optional[str] = ...) -> None: ...
 
 class MikoDecision(_message.Message):
-    __slots__ = ["assessment", "case_id", "decided_at", "explanation_message", "extracted_evidence", "model_info", "payee_iban_hash", "payer_iban_hash", "processing_duration", "recommendations_for_analyst", "source_of_playbook", "tenant_id"]
+    __slots__ = ["assessment", "case_id", "decided_at", "explanation_message", "extracted_evidence", "model_info", "payee_iban_ciphertext", "payee_iban_hash", "payer_iban_ciphertext", "payer_iban_hash", "processing_duration", "recommendations_for_analyst", "source_of_playbook", "tenant_id"]
     ASSESSMENT_FIELD_NUMBER: _ClassVar[int]
     CASE_ID_FIELD_NUMBER: _ClassVar[int]
     DECIDED_AT_FIELD_NUMBER: _ClassVar[int]
     EXPLANATION_MESSAGE_FIELD_NUMBER: _ClassVar[int]
     EXTRACTED_EVIDENCE_FIELD_NUMBER: _ClassVar[int]
     MODEL_INFO_FIELD_NUMBER: _ClassVar[int]
+    PAYEE_IBAN_CIPHERTEXT_FIELD_NUMBER: _ClassVar[int]
     PAYEE_IBAN_HASH_FIELD_NUMBER: _ClassVar[int]
+    PAYER_IBAN_CIPHERTEXT_FIELD_NUMBER: _ClassVar[int]
     PAYER_IBAN_HASH_FIELD_NUMBER: _ClassVar[int]
     PROCESSING_DURATION_FIELD_NUMBER: _ClassVar[int]
     RECOMMENDATIONS_FOR_ANALYST_FIELD_NUMBER: _ClassVar[int]
@@ -94,13 +96,15 @@ class MikoDecision(_message.Message):
     explanation_message: str
     extracted_evidence: _containers.RepeatedScalarFieldContainer[str]
     model_info: LLMInfo
+    payee_iban_ciphertext: str
     payee_iban_hash: str
+    payer_iban_ciphertext: str
     payer_iban_hash: str
     processing_duration: _duration_pb2.Duration
     recommendations_for_analyst: _containers.RepeatedScalarFieldContainer[str]
     source_of_playbook: _containers.RepeatedScalarFieldContainer[str]
     tenant_id: str
-    def __init__(self, case_id: _Optional[str] = ..., tenant_id: _Optional[str] = ..., payee_iban_hash: _Optional[str] = ..., payer_iban_hash: _Optional[str] = ..., model_info: _Optional[_Union[LLMInfo, _Mapping]] = ..., assessment: _Optional[_Union[Assessment, _Mapping]] = ..., explanation_message: _Optional[str] = ..., source_of_playbook: _Optional[_Iterable[str]] = ..., extracted_evidence: _Optional[_Iterable[str]] = ..., recommendations_for_analyst: _Optional[_Iterable[str]] = ..., decided_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., processing_duration: _Optional[_Union[_duration_pb2.Duration, _Mapping]] = ...) -> None: ...
+    def __init__(self, case_id: _Optional[str] = ..., tenant_id: _Optional[str] = ..., payee_iban_hash: _Optional[str] = ..., payer_iban_hash: _Optional[str] = ..., model_info: _Optional[_Union[LLMInfo, _Mapping]] = ..., assessment: _Optional[_Union[Assessment, _Mapping]] = ..., explanation_message: _Optional[str] = ..., source_of_playbook: _Optional[_Iterable[str]] = ..., extracted_evidence: _Optional[_Iterable[str]] = ..., recommendations_for_analyst: _Optional[_Iterable[str]] = ..., decided_at: _Optional[_Union[_timestamp_pb2.Timestamp, _Mapping]] = ..., processing_duration: _Optional[_Union[_duration_pb2.Duration, _Mapping]] = ..., payer_iban_ciphertext: _Optional[str] = ..., payee_iban_ciphertext: _Optional[str] = ...) -> None: ...
 
 class YaotoseDecision(_message.Message):
     __slots__ = ["amount_euro_minor", "decided_at", "decision", "remittance_info", "rules", "scheme"]

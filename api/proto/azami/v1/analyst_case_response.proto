@@ -28,6 +28,8 @@ message GeneralSection {
   string final_decision = 5;
   string risk = 6;
   string decided_at = 7;
+  string payer_iban_ciphertext = 8;
+  string payee_iban_ciphertext = 9;
 }
 
 message YaotoseSection {

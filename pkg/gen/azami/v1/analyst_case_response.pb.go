@@ -159,16 +159,18 @@ func (x *LLMInfo) GetPromptVersion() string {
 }
 
 type GeneralSection struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CaseId        string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
-	TenantId      string                 `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
-	PayerIbanHash string                 `protobuf:"bytes,3,opt,name=payer_iban_hash,json=payerIbanHash,proto3" json:"payer_iban_hash,omitempty"`
-	PayeeIbanHash string                 `protobuf:"bytes,4,opt,name=payee_iban_hash,json=payeeIbanHash,proto3" json:"payee_iban_hash,omitempty"`
-	FinalDecision string                 `protobuf:"bytes,5,opt,name=final_decision,json=finalDecision,proto3" json:"final_decision,omitempty"`
-	Risk          string                 `protobuf:"bytes,6,opt,name=risk,proto3" json:"risk,omitempty"`
-	DecidedAt     string                 `protobuf:"bytes,7,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state               protoimpl.MessageState `protogen:"open.v1"`
+	CaseId              string                 `protobuf:"bytes,1,opt,name=case_id,json=caseId,proto3" json:"case_id,omitempty"`
+	TenantId            string                 `protobuf:"bytes,2,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	PayerIbanHash       string                 `protobuf:"bytes,3,opt,name=payer_iban_hash,json=payerIbanHash,proto3" json:"payer_iban_hash,omitempty"`
+	PayeeIbanHash       string                 `protobuf:"bytes,4,opt,name=payee_iban_hash,json=payeeIbanHash,proto3" json:"payee_iban_hash,omitempty"`
+	FinalDecision       string                 `protobuf:"bytes,5,opt,name=final_decision,json=finalDecision,proto3" json:"final_decision,omitempty"`
+	Risk                string                 `protobuf:"bytes,6,opt,name=risk,proto3" json:"risk,omitempty"`
+	DecidedAt           string                 `protobuf:"bytes,7,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
+	PayerIbanCiphertext string                 `protobuf:"bytes,8,opt,name=payer_iban_ciphertext,json=payerIbanCiphertext,proto3" json:"payer_iban_ciphertext,omitempty"`
+	PayeeIbanCiphertext string                 `protobuf:"bytes,9,opt,name=payee_iban_ciphertext,json=payeeIbanCiphertext,proto3" json:"payee_iban_ciphertext,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *GeneralSection) Reset() {
@@ -246,6 +248,20 @@ func (x *GeneralSection) GetRisk() string {
 func (x *GeneralSection) GetDecidedAt() string {
 	if x != nil {
 		return x.DecidedAt
+	}
+	return ""
+}
+
+func (x *GeneralSection) GetPayerIbanCiphertext() string {
+	if x != nil {
+		return x.PayerIbanCiphertext
+	}
+	return ""
+}
+
+func (x *GeneralSection) GetPayeeIbanCiphertext() string {
+	if x != nil {
+		return x.PayeeIbanCiphertext
 	}
 	return ""
 }
@@ -472,7 +488,7 @@ const file_azami_v1_analyst_case_response_proto_rawDesc = "" +
 	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
 	"\x05model\x18\x02 \x01(\tR\x05model\x12#\n" +
 	"\rmodel_version\x18\x03 \x01(\tR\fmodelVersion\x12%\n" +
-	"\x0eprompt_version\x18\x04 \x01(\tR\rpromptVersion\"\xf0\x01\n" +
+	"\x0eprompt_version\x18\x04 \x01(\tR\rpromptVersion\"\xd8\x02\n" +
 	"\x0eGeneralSection\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12&\n" +
@@ -481,7 +497,9 @@ const file_azami_v1_analyst_case_response_proto_rawDesc = "" +
 	"\x0efinal_decision\x18\x05 \x01(\tR\rfinalDecision\x12\x12\n" +
 	"\x04risk\x18\x06 \x01(\tR\x04risk\x12\x1d\n" +
 	"\n" +
-	"decided_at\x18\a \x01(\tR\tdecidedAt\"\x8a\x02\n" +
+	"decided_at\x18\a \x01(\tR\tdecidedAt\x122\n" +
+	"\x15payer_iban_ciphertext\x18\b \x01(\tR\x13payerIbanCiphertext\x122\n" +
+	"\x15payee_iban_ciphertext\x18\t \x01(\tR\x13payeeIbanCiphertext\"\x8a\x02\n" +
 	"\x0eYaotoseSection\x12\x1a\n" +
 	"\bdecision\x18\x01 \x01(\tR\bdecision\x12'\n" +
 	"\x0ftriggered_rules\x18\x02 \x03(\tR\x0etriggeredRules\x12*\n" +

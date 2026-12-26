@@ -91,6 +91,8 @@ message MikoDecision {
 
   // Total execution latency spent processing the RAG pipeline and model inference
   google.protobuf.Duration processing_duration = 12;
+  string payer_iban_ciphertext = 13;
+  string payee_iban_ciphertext = 14;
 }
 
 message YaotoseDecision {

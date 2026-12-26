@@ -442,9 +442,11 @@ type MikoDecision struct {
 	// UTC timestamp when the evaluation was finalized
 	DecidedAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=decided_at,json=decidedAt,proto3" json:"decided_at,omitempty"`
 	// Total execution latency spent processing the RAG pipeline and model inference
-	ProcessingDuration *durationpb.Duration `protobuf:"bytes,12,opt,name=processing_duration,json=processingDuration,proto3" json:"processing_duration,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	ProcessingDuration  *durationpb.Duration `protobuf:"bytes,12,opt,name=processing_duration,json=processingDuration,proto3" json:"processing_duration,omitempty"`
+	PayerIbanCiphertext string               `protobuf:"bytes,13,opt,name=payer_iban_ciphertext,json=payerIbanCiphertext,proto3" json:"payer_iban_ciphertext,omitempty"`
+	PayeeIbanCiphertext string               `protobuf:"bytes,14,opt,name=payee_iban_ciphertext,json=payeeIbanCiphertext,proto3" json:"payee_iban_ciphertext,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *MikoDecision) Reset() {
@@ -559,6 +561,20 @@ func (x *MikoDecision) GetProcessingDuration() *durationpb.Duration {
 		return x.ProcessingDuration
 	}
 	return nil
+}
+
+func (x *MikoDecision) GetPayerIbanCiphertext() string {
+	if x != nil {
+		return x.PayerIbanCiphertext
+	}
+	return ""
+}
+
+func (x *MikoDecision) GetPayeeIbanCiphertext() string {
+	if x != nil {
+		return x.PayeeIbanCiphertext
+	}
+	return ""
 }
 
 type YaotoseDecision struct {
@@ -715,7 +731,7 @@ const file_miko_v1_cases_closed_proto_rawDesc = "" +
 	"\n" +
 	"likelihood\x18\x04 \x01(\x0e2\x18.miko.v1.FraudLikelihoodR\n" +
 	"likelihood\x12\x1a\n" +
-	"\bdegraded\x18\x05 \x01(\bR\bdegraded\"\xcf\x04\n" +
+	"\bdegraded\x18\x05 \x01(\bR\bdegraded\"\xb7\x05\n" +
 	"\fMikoDecision\x12\x17\n" +
 	"\acase_id\x18\x01 \x01(\tR\x06caseId\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12&\n" +
@@ -733,7 +749,9 @@ const file_miko_v1_cases_closed_proto_rawDesc = "" +
 	" \x03(\tR\x19recommendationsForAnalyst\x129\n" +
 	"\n" +
 	"decided_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tdecidedAt\x12J\n" +
-	"\x13processing_duration\x18\f \x01(\v2\x19.google.protobuf.DurationR\x12processingDuration\"\x94\x02\n" +
+	"\x13processing_duration\x18\f \x01(\v2\x19.google.protobuf.DurationR\x12processingDuration\x122\n" +
+	"\x15payer_iban_ciphertext\x18\r \x01(\tR\x13payerIbanCiphertext\x122\n" +
+	"\x15payee_iban_ciphertext\x18\x0e \x01(\tR\x13payeeIbanCiphertext\"\x94\x02\n" +
 	"\x0fYaotoseDecision\x12\x14\n" +
 	"\x05rules\x18\x01 \x03(\tR\x05rules\x12\x1a\n" +
 	"\bdecision\x18\x02 \x01(\tR\bdecision\x129\n" +
