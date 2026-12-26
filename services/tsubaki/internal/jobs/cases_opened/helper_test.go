@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"pkg/db_helper"
 	"testing"
 	db "tsubaki/internal/db/sqlc"
 
@@ -12,13 +13,13 @@ import (
 )
 
 type Service struct {
-	Pool  *pgxpool.Pool
-	Kafka *kgo.Client
+	fixtures *dbhelper.Service
+	Kafka    *kgo.Client
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{
-		Pool: pool,
+		fixtures: dbhelper.NewService(pool, nil, nil, nil),
 	}
 }
 
@@ -28,7 +29,7 @@ func ShaNumber(caseId string) string {
 }
 
 func (s *Service) do() *CasesOpenedOutboxWorker {
-	queries := db.New(s.Pool)
+	queries := db.New(s.fixtures.Pool)
 
 	return &CasesOpenedOutboxWorker{
 		Queries: queries,
@@ -42,22 +43,7 @@ func (s *Service) insertCasesOpened(t *testing.T, caseId string) {
 
 	caseHash := ShaNumber(caseId)
 
-	_, err := s.Pool.Exec(ctx, `
-		INSERT INTO yaotose.cases_opened (
-			case_id,
-			kafka_topic,
-			kafka_case,
-			payload,
-			status
-		) VALUES (
-			$1,
-			'cases.opened',
-			':3',
-			'{"name": "Shiori Oumi"}',
-			'PENDING'
-		) ON CONFLICT (case_id) DO UPDATE SET 
-			created_at = EXTRACT(EPOCH FROM now())::bigint WHERE cases_opened.created_at + 600 < EXTRACT(EPOCH FROM now())::bigint;
-	`, caseHash)
+	err := s.fixtures.InsertOpenedCase(ctx, caseHash)
 	if err != nil {
 		t.Fatalf("failed to insert cases opened: %v", err)
 	}

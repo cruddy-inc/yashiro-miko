@@ -21,10 +21,9 @@ func coo(t *testing.T) *Service {
 		}
 	})
 
-	return &Service{
-		Pool:  env.Pool,
-		Kafka: env.Kafka,
-	}
+	s := NewService(env.Pool)
+	s.Kafka = env.Kafka
+	return s
 }
 
 func TestCasesOpenedOutbox(t *testing.T) {

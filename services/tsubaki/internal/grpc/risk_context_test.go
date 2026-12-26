@@ -39,42 +39,22 @@ func TestRiskContext(t *testing.T) {
 	payerCustomerID, _ := service.insertCustomerAndAccount(t, "Test Payer", payerIban)
 	service.insertTransaction(t, payeeAccountID, payerIban, 2)
 
-	_, err = env.Pool.Exec(context.Background(), `
-		INSERT INTO bank.devices (customer_id, device_id, platform, is_trusted)
-		VALUES
-			($1, 'shared-device', 'IOS', FALSE),
-			($2, 'shared-device', 'IOS', TRUE)
-	`, payeeCustomerID, payerCustomerID)
+	err = service.fixtures.InsertSharedDevice(context.Background(), payeeCustomerID, payerCustomerID)
 	if err != nil {
 		t.Fatalf("failed to insert test devices: %v", err)
 	}
 
-	_, err = env.Pool.Exec(context.Background(), `
-		INSERT INTO bank.sessions (
-			customer_id, device_id, channel, ip, ip_country, is_proxy
-		) VALUES
-			($1, 'shared-device', 'MOBILE_APP', '192.0.2.10', 'DE', FALSE),
-			($2, 'shared-device', 'MOBILE_APP', '192.0.2.10', 'DE', TRUE)
-	`, payeeCustomerID, payerCustomerID)
+	err = service.fixtures.InsertSharedSessions(context.Background(), payeeCustomerID, payerCustomerID)
 	if err != nil {
 		t.Fatalf("failed to insert test sessions: %v", err)
 	}
 
-	_, err = env.Pool.Exec(context.Background(), `
-		INSERT INTO bank.profile_changes (customer_id, field)
-		VALUES ($1, 'PHONE'), ($1, 'EMAIL')
-	`, payerCustomerID)
+	err = service.fixtures.InsertPayerProfileChanges(context.Background(), payerCustomerID)
 	if err != nil {
 		t.Fatalf("failed to insert test profile changes: %v", err)
 	}
 
-	_, err = env.Pool.Exec(context.Background(), `
-		INSERT INTO bank.auth_events (customer_id, event_type)
-		VALUES
-			($1, 'LOGIN_FAILED'),
-			($1, 'MFA_FAILED'),
-			($1, 'PASSWORD_RESET')
-	`, payerCustomerID)
+	err = service.fixtures.InsertPayerAuthEvents(context.Background(), payerCustomerID)
 	if err != nil {
 		t.Fatalf("failed to insert test auth events: %v", err)
 	}

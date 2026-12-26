@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"pkg/db_helper"
 	"testing"
 	db "tsubaki/internal/db/sqlc"
 
@@ -11,17 +12,17 @@ import (
 )
 
 type Service struct {
-	Pool *pgxpool.Pool
+	fixtures *dbhelper.Service
 }
 
 func NewService(pool *pgxpool.Pool) *Service {
 	return &Service{
-		Pool: pool,
+		fixtures: dbhelper.NewService(pool, nil, nil, nil),
 	}
 }
 
 func (s *Service) do() *CasesClosedWorker {
-	queries := db.New(s.Pool)
+	queries := db.New(s.fixtures.Pool)
 	return &CasesClosedWorker{
 		Queries: queries,
 	}
@@ -37,25 +38,7 @@ func (s *Service) insertCasesClosed(t *testing.T, caseId string) {
 
 	shaCase := ShaNumber(caseId)
 
-	_, err := s.Pool.Exec(ctx, `
-			INSERT INTO azami.cases_closed (
-				case_id,
-				tenant_id,
-				payer_iban_hash,
-				payee_iban_hash,
-				payload,
-				status,
-				created_at
-			) VALUES (
-				$1,
-				'12345',
-				'mimi12345',
-				'sheena12345',
-				'{"appearance": "extremely cute"}',
-				'PENDING',
-				CURRENT_TIMESTAMP
-			);
-		`, shaCase)
+	err := s.fixtures.InsertClosedCase(ctx, shaCase, "mimi12345", "sheena12345", []byte(`{"appearance": "extremely cute"}`), "PENDING")
 	if err != nil {
 		t.Fatalf("failed to insert updated cases closed: %v", err)
 	}
