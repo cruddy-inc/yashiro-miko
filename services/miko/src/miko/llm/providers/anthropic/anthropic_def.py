@@ -13,19 +13,19 @@ from anthropic.types import (
 )
 
 from miko.llm.providers.anthropic.anthropic_schema import ToolResult
-from anthropic import omit
+from anthropic import omit, Omit
 from typing import Any, TypeIs, Literal
 from miko.llm.base import TOOL_CHOICE, InvalidRequestError, ToolCall
 
 
 AnthropicEffort = Literal["low", "medium", "high", "xhigh", "max"]
 ALLOWED_EFFORTS: frozenset[str] = frozenset({"low", "medium", "high", "xhigh", "max"})
-ALLOWED_ROLES = Literal["user", "assistant", "tool"]
+ALLOWED_ROLES = Literal["user", "system", "assistant", "tool"]
 
 def _map_tool_choice(
     tool_choice: TOOL_CHOICE | dict[str, Any] | None,
     has_tools: bool,
-) -> ToolChoiceParam:
+) -> ToolChoiceParam | Omit:
 
     if not has_tools or tool_choice is None:
         return omit
@@ -55,23 +55,27 @@ def _map_role_choice(
     text: str | None,
     tool_calls: list[ToolCall] | None = None,
     tool_result: list[ToolResult] | None = None
-) -> MessageParam:
+) -> list[MessageParam]:
 
-   if role == "user":
-       if not text or not text.strip():
-            raise InvalidRequestError("User message must have content.")
+    messages: list[MessageParam] = []
 
-       if tool_calls or tool_result:
-            raise InvalidRequestError(
-                "User messages cannot contain tool calls or tool results."
+    if role == "user":
+        if not text or not text.strip():
+                raise InvalidRequestError("User message must have content.")
+
+        if tool_calls or tool_result:
+                raise InvalidRequestError(
+                    "User messages cannot contain tool calls or tool results."
+                )
+        
+        messages.append(
+            UserMessageParam(
+                role="user",
+                content=text or "",
             )
-       
-       return UserMessageParam(
-            role="user",
-            content=text,
         )
 
-   if role == "assistant":
+    elif role == "assistant":
         if not text and not tool_calls:
              raise InvalidRequestError(
                  "Assistant message must have content or tool calls."
@@ -101,12 +105,14 @@ def _map_role_choice(
                     input=tool.args
                 )
             )
-        return AssistantMessageParam(
-            role="assistant",
-            content=content
+        messages.append(
+            AssistantMessageParam(
+                role="assistant",
+                content=content
+            )
         )
 
-   if role == "tool":
+    elif role == "tool":
 
         if not tool_result:
             raise InvalidRequestError(
@@ -118,17 +124,20 @@ def _map_role_choice(
                 "Tool messages cannot contain tool calls."
             )
 
-        return UserMessageParam(
-            role="user",
-            content=[
-                ToolResultBlockParam(
-                    type="tool_result",
-                    tool_use_id=result.tool_call_id,
-                    content=result.content,
-                    is_error=result.is_error,
-                )
-                for result in tool_result
-                if result.tool_call_id is not None
-                if result.content is not None
-            ],
+        messages.append(
+            UserMessageParam(
+                role="user",
+                content=[
+                    ToolResultBlockParam(
+                        type="tool_result",
+                        tool_use_id=result.tool_call_id,
+                        content=result.content,
+                        is_error=result.is_error,
+                    )
+                    for result in tool_result
+                    if result.tool_call_id is not None and result.content is not None
+                ] 
+            )
         )
+
+    return messages
