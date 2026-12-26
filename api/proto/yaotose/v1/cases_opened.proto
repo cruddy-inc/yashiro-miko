@@ -10,7 +10,7 @@ message YaotoseData {
 }
 
 message CurrentTransactionInfo {
-  string segment = 1; 
+  string segment = 1;
   string untrusted_memo = 2;
   string original_currency = 3;
   int64 amount_eur_minor = 4;

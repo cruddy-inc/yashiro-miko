@@ -40,7 +40,7 @@ message PayeeProfile {
   string payee_identifier_hash = 1;
   int32 account_age_days = 2;
   bool is_pep = 3;
-  
+
   // Inbound and outbound information
   int32 unique_inbound_senders_24h = 4;
   int32 unique_outbound_recipients_24h = 5;
@@ -54,7 +54,7 @@ message PayerSecurityContext {
   bool is_trusted_device = 1;
   bool is_proxy_session = 2;
   bool ip_country_mismatch = 3; // Session IP country != Customer registration country
-  
+
   // Account Takeover (ATO) Signals
   bool phone_changed_last_72h = 4;
   bool email_changed_last_72h = 5;
@@ -65,7 +65,7 @@ message PayerSecurityContext {
 // Graph & Network connections of the payee
 message PayeeNeighborhood {
   CounterpartySummary counterparty_summary = 1;
-  
+
   // Co-location triggers between Payer & Payee or wider network
   bool shares_device_with_payer = 2;
   bool shares_ip_subnet_with_payer = 3;

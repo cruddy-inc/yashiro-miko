@@ -48,6 +48,7 @@ jobs:
         uses: golangci/golangci-lint-action@v9
         with:
           version: latest
+          args: ./pkg/... ./services/azami/... ./services/oumi/... ./services/tsubaki/... ./services/yaotose/...
 
   test:
     runs-on: ubuntu-24.04
