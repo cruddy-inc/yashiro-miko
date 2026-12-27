@@ -22,7 +22,7 @@ resource "aws_eip" "yashiro-eip" {
 
 resource "aws_nat_gateway" "yashiro-nat" {
   count             = length(var.priv_subnet_cidr)
-  connectivity_type = "private"
+  connectivity_type = "public"
 
   allocation_id = aws_eip.yashiro-eip.id
   subnet_id     = aws_subnet.yashiro-private-subnet[count.index].id
