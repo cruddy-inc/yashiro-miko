@@ -1,3 +1,12 @@
+## What resources I used to write this config (Reminder for the future me):
+# General -> https://opentelemetry.io/docs/collector/configuration/
+# Batch Processor -> https://github.com/open-telemetry/opentelemetry-collector/blob/main/processor/batchprocessor/README.md
+# Memory Limiter Processor -> https://github.com/open-telemetry/opentelemetry-collector/blob/main/processor/memorylimiterprocessor/README.md
+# Exporter Naming -> https://github.com/open-telemetry/opentelemetry-collector/blob/main/exporter/README.md (Here "<exampleexporter>/<settings>" = "otlphttp/<vendor>")
+# Exporter Settings -> https://github.com/open-telemetry/opentelemetry-collector/blob/main/exporter/otlphttpexporter/README.md
+# Service Pipelines -> https://github.com/open-telemetry/opentelemetry-collector/blob/main/connector/README.md
+# Prometheus Exporter -> https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/exporter/prometheusremotewriteexporter/README.md
+
 receivers:
   otlp:
     protocols:
@@ -31,12 +40,12 @@ exporters:
       enabled: true
       initial_interval: 3s
       max_interval: 10s
-  ## FIND DOCUMENTATION: https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/exporter/prometheusremotewriteexporter/README.md
   prometheus_remote_write:
     http:
       endpoint: "http://prometheus:9090/api/v1/write"
       tls:
         insecure: true
+
 service:
   pipelines:
     logs:
