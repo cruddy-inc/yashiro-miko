@@ -51,7 +51,8 @@ class Message(BaseModel, frozen=True):
     @classmethod
     def tool(cls, call: ToolCall | str, content: str) -> "Message":
         call_id = call.tool_call_id if isinstance(call, ToolCall) else call
-        return cls(role="tool", tool_call_id=call_id, content=content)
+        name = call.name if isinstance(call, ToolCall) else None
+        return cls(role="tool", tool_call_id=call_id, name=name ,content=content)
 
 class ToolSpec(BaseModel):
     name: str
