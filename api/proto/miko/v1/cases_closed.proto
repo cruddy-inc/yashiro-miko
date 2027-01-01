@@ -45,8 +45,7 @@ enum RiskPriority {
 message LLMInfo {
   string provider       = 1;
   string model          = 2;
-  string model_version  = 3;
-  string prompt_version = 4;
+  string prompt_version = 3;
 }
 
 enum FraudLikelihood {
